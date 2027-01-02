@@ -1,4 +1,5 @@
 import { Icone } from "./Icone.tsx";
+import { MarcaC } from "./Logo.tsx";
 import { limitar } from "../nucleo/tela.ts";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "../apoio/api.ts";
@@ -53,7 +54,7 @@ export function Corpo({ t, sha, ordem, titulo, apoioVisto, extra, filtrar, enunc
   const semAlternativas = !t.ce && !t.alternativas.length && <p className="suave">Alternativas disponíveis na imagem original da prova.</p>;
   return (
     <>
-      <header className="q-cima"><h2 className="q-num" aria-label={`Questão ${ordem}`}>{ordem}</h2>{t.codigo && <span className="q-cod">{t.codigo}</span>}<span className="q-tema">{t.materia ? <Dado campo="materia" valor={t.materia} filtrar={filtrar} /> : !t.prova && titulo}{t.materia && t.assunto && <><i aria-hidden="true"> &gt; </i><Dado campo="assunto" valor={t.assunto} filtrar={filtrar} /></>}</span>{!t.figura && t.areas.length > 0 && <button type="button" className="discreto menor ver-original" aria-expanded={original} onClick={() => setOriginal(!original)}>{original ? "Fechar original" : "Ver original"}</button>}{extra}</header>
+      <header className="q-cima"><h2 className="q-num" data-casas={String(ordem).length} aria-label={`Questão ${ordem}`}>{ordem}</h2>{t.codigo && <span className="q-cod">{t.codigo}</span>}<span className="q-tema">{t.materia ? <Dado campo="materia" valor={t.materia} filtrar={filtrar} /> : !t.prova && titulo}{t.materia && t.assunto && <><i aria-hidden="true"> &gt; </i><Dado campo="assunto" valor={t.assunto} filtrar={filtrar} /></>}</span>{!t.figura && t.areas.length > 0 && <button type="button" className="discreto menor ver-original" aria-expanded={original} onClick={() => setOriginal(!original)}>{original ? "Fechar original" : "Ver original"}</button>}{extra}</header>
       <Ficha t={t} filtrar={filtrar} />
       {fotos.length > 0 && <figure className="original">{fotos.map((i) => <Figura key={i} id={i} nome={t.enunciado || dizer} />)}</figure>}
       {fotos.length > 0 ? <details className="menor"><summary>Ver em texto</summary>{temIlegivel([t.apoio, t.enunciado, ...t.alternativas]) ? <p className="aviso-texto" role="note">Este texto contém símbolos que não puderam ser lidos do PDF — use a imagem original acima.</p> : t.soImagem && <p className="suave">O texto pode ter falhas. Na dúvida, vale a imagem.</p>}{t.apoio && <p className="enunciado">{t.apoio}</p>}<p className="enunciado">{t.enunciado}</p>{semAlternativas}</details> : <>
@@ -95,8 +96,8 @@ export function Opcoes({ opcoes, escolha, mudar, travada, certa, naoSei, riscada
   const nome = useId();
   return (
     <fieldset className="alternativas" disabled={travada}><legend className="oculto">Alternativas</legend>
-      {opcoes.map(([l, x]) => <label key={l} className={certa ? (l === certa ? "certa" : l === escolha ? "errada" : "") : riscadas?.has(l) ? "riscada" : ""}><input type="radio" name={nome} value={l} checked={escolha === l} onChange={() => mudar(l)} /><span className="letra">{l}</span><span className="texto">{x || <span className="suave">Alternativa {l}</span>}{certa === l && <small> Resposta certa</small>}{certa && certa !== l && escolha === l && <small> Sua resposta</small>}</span>{riscar && !travada && <button type="button" className="riscar" aria-pressed={!!riscadas?.has(l)} aria-label={`Riscar a alternativa ${l}`} title="Riscar" onClick={(e) => { e.preventDefault(); riscar(l); }}><Icone nome="fechar" tamanho={16} /></button>}</label>)}
-      {naoSei && <label><input type="radio" name={nome} checked={escolha === null} onChange={() => mudar(null)} /><span className="letra">?</span><span className="texto">Não sei</span></label>}
+      {opcoes.map(([l, x]) => <label key={l} className={certa ? (l === certa ? "certa" : l === escolha ? "errada" : "") : riscadas?.has(l) ? "riscada" : ""}><input type="radio" name={nome} value={l} checked={escolha === l} onChange={() => mudar(l)} /><span className="letra"><i>{l}</i><MarcaC /></span><span className="texto">{x || <span className="suave">Alternativa {l}</span>}{certa === l && <small> Resposta certa</small>}{certa && certa !== l && escolha === l && <small> Sua resposta</small>}</span>{riscar && !travada && <button type="button" className="riscar" aria-pressed={!!riscadas?.has(l)} aria-label={`Riscar a alternativa ${l}`} title="Riscar" onClick={(e) => { e.preventDefault(); riscar(l); }}><Icone nome="fechar" tamanho={16} /></button>}</label>)}
+      {naoSei && <label><input type="radio" name={nome} checked={escolha === null} onChange={() => mudar(null)} /><span className="letra"><i>?</i><MarcaC /></span><span className="texto">Não sei</span></label>}
     </fieldset>
   );
 }

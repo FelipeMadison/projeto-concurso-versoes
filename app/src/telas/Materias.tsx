@@ -72,13 +72,13 @@ export function PorMateria({ provas, resolver }: { provas: Lida[]; resolver: (ma
 const n = (x: number) => x.toLocaleString("pt-BR"), diaMes = (d: string) => new Date(d + "T12:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 /** Numeros gerais e questoes por semana. As barras mostram quantidade; o acerto vem escrito, para nao comparar semanas com poucas questoes pela altura. */
 export function Evolucao({ p }: { p: Panorama }) {
-  const maior = Math.max(1, ...p.semanas.map((s) => s.novas + s.repetidas));
+  const maior = Math.max(1, ...p.semanas.map((s) => s.novas + s.repetidas)), cada = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((x) => maior / x <= 14) ?? 1000, bolhas = (q: number, classe: string) => Array.from({ length: Math.ceil(q / cada) }, (_, i) => <i key={classe + i} className={classe} />);
   return (
     <section className="cartao"><h2>Visão geral</h2>
       <dl><div><dt>Questões novas</dt><dd>{n(p.novas)}</dd></div><div><dt>Acerto na primeira vez</dt><dd>{p.novas ? porcento(p.certas / p.novas) : "–"}</dd></div><div><dt>Repetidas</dt><dd>{n(p.repetidas)}</dd></div><div><dt>Hoje</dt><dd>{n(p.hoje)}</dd></div><div><dt>Dias com estudo em 4 semanas</dt><dd>{p.dias}</dd></div></dl>
       <h3>Questões por semana</h3>
-      <div className="semanas" aria-hidden="true">{p.semanas.map((s) => { const t = s.novas + s.repetidas; return <div key={s.de} title={`Semana de ${diaMes(s.de)}: ${s.novas} novas, ${s.certas} certas na primeira vez, ${s.repetidas} repetidas`}><small>{t || ""}</small><span style={{ height: `${(100 * t) / maior}%` }}><i style={{ flexGrow: s.repetidas }} className="rep" /><i style={{ flexGrow: s.novas }} className="nov" /></span><small>{diaMes(s.de)}</small></div>; })}</div>
-      <p className="legenda" aria-hidden="true"><span><i className="nov" /> Novas</span><span><i className="rep" /> Repetidas</span></p>
+      <div className="semanas" aria-hidden="true">{p.semanas.map((s) => { const t = s.novas + s.repetidas; return <div key={s.de} title={`Semana de ${diaMes(s.de)}: ${s.novas} novas, ${s.certas} certas na primeira vez, ${s.repetidas} repetidas`}><small>{t || ""}</small><span>{bolhas(s.repetidas, "rep")}{bolhas(s.novas, "nov")}</span><small>{diaMes(s.de)}</small></div>; })}</div>
+      <p className="legenda" aria-hidden="true"><span><i className="nov" /> Novas</span><span><i className="rep" /> Repetidas</span><span>1 bolha = {cada === 1 ? "1 questão" : `até ${cada} questões`}</span></p>
       <details><summary>Ver em tabela</summary><table className="tabela"><thead><tr><th scope="col">Semana de</th><th scope="col">Novas</th><th scope="col">Certas na primeira vez</th><th scope="col">Repetidas</th></tr></thead><tbody>{[...p.semanas].reverse().map((s) => <tr key={s.de}><th scope="row">{diaMes(s.de)}</th><td>{n(s.novas)}</td><td>{s.novas ? `${n(s.certas)} (${porcento(s.certas / s.novas)})` : "–"}</td><td>{n(s.repetidas)}</td></tr>)}</tbody></table></details>
     </section>);
 }

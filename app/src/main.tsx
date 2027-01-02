@@ -39,11 +39,15 @@ import { dia } from "./nucleo/revisao.ts";
 import { EVENTO_FALHA, ouVazio } from "./apoio/falhas.ts";
 import { Icone } from "./componentes/Icone.tsx";
 import { Logo } from "./componentes/Logo.tsx";
+import { Cabecalho } from "./componentes/Cabecalho.tsx";
+import { Secoes } from "./componentes/Secoes.tsx";
 import { CarregarAcervo } from "./componentes/Acervo.tsx";
 import "./estilos/estilo.css";
+import "./estilos/cartao-resposta.css";
 
 type Aba = "questoes" | "materiais" | "redacao" | "hoje" | "ciclo" | "raiox" | "provas" | "progresso" | "ajustes";
-const ABAS: [Aba, string][] = [["questoes", "Questões"], ["materiais", "Materiais"], ["redacao", "Redação"], ["provas", "Provas"], ["hoje", "Plano de hoje"], ["ciclo", "Ciclo"], ["raiox", "Raio-X"], ["progresso", "Desempenho"], ["ajustes", "Ajustes"]];
+/** Duas familias: o que se resolve e o que organiza o estudo. Ajustes fica a parte. */
+const GRUPOS: [string, [Aba, string][]][] = [["Praticar", [["questoes", "Questões"], ["provas", "Provas"], ["materiais", "Materiais"], ["redacao", "Redação"]]], ["Acompanhar", [["hoje", "Plano de hoje"], ["ciclo", "Ciclo"], ["progresso", "Desempenho"], ["raiox", "Raio-X"]]]];
 
 let acervo: ReturnType<typeof api.acervo> | null = null; // nao muda enquanto o aplicativo esta aberto
 /** Filtros da ultima vez. O texto da busca nao fica guardado. */
@@ -122,7 +126,7 @@ function Inicio() {
   };
   return (
     <>
-      <header className="cima"><div><span className="marca"><Logo /><strong>Projeto Concurso</strong></span><nav aria-label="Áreas">{ABAS.map(([a, t]) => <button key={a} aria-current={aba === a ? "page" : undefined} onClick={() => { setErro(""); setMaterial(undefined); setRaioXDe(undefined); setAba(a); }}>{t}</button>)}</nav></div></header>
+      <Cabecalho grupos={GRUPOS} ajustes="ajustes" atual={aba} abrir={(a) => { setErro(""); setMaterial(undefined); setRaioXDe(undefined); setAba(a); }} />
       <main className={aba === "questoes" ? "pagina" : "inicio largo"}>
         <AvisoVersao />
         {erro && <p role="alert" className="erro">{erro} {!dados && <button onClick={() => void carregar()}>Tentar de novo</button>}</p>}
@@ -144,6 +148,7 @@ function Inicio() {
             <Edital gerais={dados.gerais} gravarGeral={gravarGeral} resolver={resolverAssunto} estudar={verMaterial} raioX={verRaioX} />
           </> : aba === "ciclo" ? <Ciclo gerais={dados.gerais} materias={t.col.materia.nomes} /> : aba === "raiox" ? <RaioX t={t} inicio={raioXDe} resolver={resolverRaioX} /> : aba === "materiais" ? <Estudar gerais={dados.gerais} gravarGeral={gravarGeral} resolver={resolverAssunto} inicio={material} /> : aba === "redacao" ? <Redacao gerais={dados.gerais} gravarGeral={gravarGeral} /> : aba === "provas" ? <Provas t={t} provas={dados.provas} ocupado={ocupado} adicionar={() => void adicionar()} abrir={(caderno) => setAberto({ caderno })} mudou={() => void carregar()} /> : aba === "progresso" ? <><h1>Desempenho</h1>{praticado.length > 0 && <Evolucao p={geralDe} />}<Constancia provas={dados.provas} gerais={dados.gerais} /><PorMateria provas={dados.provas} resolver={resolver} /><TempoMedio t={t} provas={dados.provas} />{quadro && <PorGrupo t={t} quadro={quadro} resolver={resolverPor} />}<OndePerde t={t} provas={dados.provas} /><Motivos provas={dados.provas} /><CadernoErros provas={dados.provas} /></> : <>
             <h1>Ajustes</h1>
+            <Secoes>
             <section className="cartao" aria-labelledby="t-copia"><h2 id="t-copia">Cópia de segurança</h2>
               <p className="suave">{ultima ? `Última cópia: ${new Date(ultima).toLocaleString("pt-BR", { dateStyle: "long", timeStyle: "short" })}.` : ultima === undefined ? "Não foi possível ver a data da última cópia." : "Você ainda não fez nenhuma. Se este computador falhar, suas respostas se perdem."}</p>
               <p className="suave">{protecao?.falhou ? "A cópia automática de hoje não foi feita. Faça uma cópia sua." : protecao?.automatica ? "O aplicativo também guarda uma cópia automática por dia, neste computador. Ela serve se o arquivo se danificar, mas não se o computador falhar." : "Depois das primeiras respostas, o aplicativo passa a guardar uma cópia automática por dia, neste computador."}</p>
@@ -156,6 +161,7 @@ function Inicio() {
             <Atualizar gerais={dados.gerais} gravar={gravarGeral} />
             {dados.base.acervo && <Origem />}
             <section className="cartao"><h2>Se estiver difícil</h2><p className="suave">Se você precisar conversar, o CVV atende de graça, 24 horas por dia, pelo telefone 188.</p></section>
+            </Secoes>
           </>}
       </main>
     </>

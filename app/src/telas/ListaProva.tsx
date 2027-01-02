@@ -9,7 +9,7 @@ import type { Config, Item, Modo, Texto } from "../nucleo/tipos.ts";
 /** Questao que o leitor nao entendeu: aponta o lugar e deixa abrir o PDF ali mesmo. */
 function SemTexto({ q, sha, pagina }: { q: number; sha: string; pagina: number }) {
   const [abre, setAbre] = useState(false), [p, setP] = useState(pagina);
-  return <><header className="q-cima"><h2 className="q-num">{q}</h2><span className="q-tema">Não consegui ler esta questão</span><button className="discreto" onClick={() => setAbre(!abre)}>{abre ? "Fechar o PDF" : "Ver no PDF"}</button></header>{abre && <div className="pdf-dentro"><Pdf sha={sha} pagina={p} mudar={setP} esconder /></div>}</>;
+  return <><header className="q-cima"><h2 className="q-num" data-casas={String(q).length}>{q}</h2><span className="q-tema">Não consegui ler esta questão</span><button className="discreto" onClick={() => setAbre(!abre)}>{abre ? "Fechar o PDF" : "Ver no PDF"}</button></header>{abre && <div className="pdf-dentro"><Pdf sha={sha} pagina={p} mudar={setP} esconder /></div>}</>;
 }
 export function Enunciado({ q, t, sha, pagina, apoioVisto, extra }: { q: number; t: Texto | undefined; sha: string; pagina: number; apoioVisto?: boolean; extra?: ReactNode }) {
   return t ? <Corpo t={t} sha={sha} ordem={q} apoioVisto={apoioVisto} extra={extra} /> : <SemTexto q={q} sha={sha} pagina={pagina} />;

@@ -181,6 +181,8 @@ function Gabarito({ c, oculto, botao, texto, cancelar, enviar }: { c: Config; oc
   );
 }
 
+/** O cartao-resposta ja corrigido. Repete em desenho o que a contagem e a lista dizem em texto. */
+const CartaoCorrigido = ({ itens }: { itens: Resultado["itens"] }) => <div className="corrigido" aria-hidden="true">{itens.map((i, k) => <span key={i.questao} className={i.situacao} style={{ "--k": Math.min(k, 40) } as React.CSSProperties}><b>{String(i.questao).padStart(2, "0")}</b><i>{i.marcada ?? "–"}</i>{i.situacao === "erro" && <em>{i.gabarito}</em>}</span>)}</div>;
 const NOMES = { erro: "Errou", branco: "Em branco", anulada: "Anulada", acerto: "Acertou" } as const;
 const QUAIS = [["rever", "Para rever"], ["erro", "Erradas"], ["branco", "Em branco"], ["duvida", "Acertos em dúvida"], ["anulada", "Anuladas"], ["todas", "Todas"]] as const;
 function Notas({ caderno, refazer, ver, versao: escolhida, setVersao, c, eventos, irPara, novo, materias, relatar }: { caderno: Caderno; refazer: (l: ParaRever[]) => void; ver?: (i: Resultado["itens"][number]) => ReactNode; relatar: (r: Relato, id: string) => Promise<void>; versao: number; setVersao: (v: number) => void; materias: () => void; c: Config; eventos: Evento[]; irPara: (p: number, q: number) => void; novo: (i: Item[], id: string) => Promise<void> }) {
@@ -192,10 +194,11 @@ function Notas({ caderno, refazer, ver, versao: escolhida, setVersao, c, eventos
   const serve: Record<typeof quais, (i: Resultado["itens"][number]) => boolean> = { rever: (i) => i.situacao === "erro" || i.situacao === "branco", erro: (i) => i.situacao === "erro", branco: (i) => i.situacao === "branco", duvida, anulada: (i) => i.situacao === "anulada", todas: () => true };
   const itens = r.itens.filter(serve[quais]), novo0 = lista[lista.length - 1], refaz = novo0.itens.filter((i) => i.gabarito !== null && (quais === "duvida" ? duvida(i) : serve.rever(i)));
   return (
-    <div className="notas" style={{ maxWidth: 760 }}>
+    <div className="notas">
       <h2>Resultado</h2>
       {lista.length > 1 && <label>Gabarito <select value={versao} onChange={(e) => setVersao(Number(e.target.value))}>{lista.map((x) => <option key={x.versao} value={x.versao}>{x.versao}º, de {new Date(x.criadoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</option>)}</select></label>}
-      <p className="nota"><strong>{numero(r.nota)}</strong> de {numero(r.maximo)}{r.maximo > 0 && r.nota >= 0 && <span> · {Math.round((100 * r.nota) / r.maximo)}%</span>}</p>
+      <div className={r.itens.length > 40 ? "placar longo" : "placar"}><p className="nota"><strong>{numero(r.nota)}</strong> de {numero(r.maximo)}{r.maximo > 0 && r.nota >= 0 && <span> · {Math.round((100 * r.nota) / r.maximo)}%</span>}</p>
+        <CartaoCorrigido itens={r.itens} /></div>
       {caderno.config.descontoErro > 0 && <p className="ajuda">Cada erro desconta {numero(caderno.config.descontoErro)} {caderno.config.descontoErro === 1 ? "ponto" : "de ponto"}.</p>}
       <dl><div className="certo"><dt>Acertos</dt><dd>{r.contagem.acerto}</dd></div><div className="ruim"><dt>Erros</dt><dd>{r.contagem.erro}</dd></div><div><dt>Em branco</dt><dd>{r.contagem.branco}</dd></div><div><dt>Anuladas</dt><dd>{r.contagem.anulada}</dd></div><div><dt>Tempo</dt><dd>{duracao(total)}</dd></div></dl>
       {rev.total > 0 && <p className="suave">Na revisão, pelo gabarito mais novo: {rev.certas} {rev.certas === 1 ? "acerto" : "acertos"} em {rev.total} {rev.total === 1 ? "tentativa" : "tentativas"}. Não entra na nota.</p>}

@@ -86,5 +86,18 @@ Mesma linguagem e as mesmas cores nos três temas. Aprovada pelo usuário em 31/
 - O conteúdo não se desloca de lado entre áreas com e sem barra de rolagem.
 - No celular (`app/mobile`), a alternativa errada marcada agora fica vermelha; antes ficava com a borda de escolhida.
 
+## Identidade "cartão-resposta", 02/01/2027
+Escolha do usuário entre três direções, depois de três prévias: "Realmente a A ficou perfeita!", o "C" da marca para assinalar a alternativa, "prefiro o cabeçalho claro mesmo!" e "Bolha está perfeito". As cores não mudaram. As regras ficam em `app/src/estilos/cartao-resposta.css`, depois de `estilo.css`.
+- Forma: pílula em tudo que se aperta (`--r`), 18 px no que contém (`--rc`), 12 px em linha dentro de caixa (`--ri`). Retos só tabelas, réguas e o veredito, que é um carimbo.
+- Números e títulos em Bahnschrift, fonte que já vem no Windows, com reserva. O texto corrido segue em Segoe UI.
+- Alternativa: o "C" da marca se fecha em volta da letra escolhida, e o losango ocupa a abertura. Ele dá uma volta na resposta certa, só logo depois de responder.
+- Questões: cartão-resposta ao lado da lista, com a escolha de cada questão da página. O gabarito só aparece nele depois de conferido. Em janela estreita vira uma tira de números. Situação e total ficam sobre a régua; ordem, simulado e cadernos ficam abaixo do cartão.
+- Depois de responder: veredito, explicação, histórico e só então as ações.
+- Cabeçalho claro com duas famílias, Praticar e Acompanhar, e Ajustes à parte. Ajustes ganhou índice ao lado.
+- Hoje, Desempenho e Resultado contam em bolhas do cartão, sempre com o número em texto junto.
+- Partes de uma tela se separam por linha, não por caixa dentro de caixa.
+- Movimento: a regra de 150 a 280 ms continua para toque e troca de estado. Exceções aprovadas na prévia: desenho do "C" (500 ms), volta do losango (950 ms) e entrada das bolhas em sequência. Com movimento reduzido, nada disso se move.
+- O aplicativo do celular (`app/mobile`) ainda não recebeu esta identidade.
+
 ## Preservar
 Foco visível, uso só com teclado, contraste AA, nenhuma pista do gabarito antes da hora e nenhum aviso de dívida ou culpa.

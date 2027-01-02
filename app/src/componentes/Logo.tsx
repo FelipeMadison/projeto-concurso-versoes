@@ -7,3 +7,5 @@ export function Logo({ tamanho = 32, titulo }: { tamanho?: number; titulo?: stri
       <path d="M 34 25 L 41 32 L 34 39 L 27 32 Z" fill="#45E5AC" />
     </svg>);
 }
+/** O "C" da marca em volta da letra da alternativa: fecha ao escolher, e o losango ocupa a abertura. So desenho; quem diz a escolha e o campo. */
+export const MarcaC = () => <svg className="marca-c" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><path className="traco" pathLength="1" d="M34.7 9.3A18 18 0 1 0 34.7 34.7" /><g className="giro"><path className="losango" d="M40 17.5L44.5 22L40 26.5L35.5 22Z" /></g></svg>;

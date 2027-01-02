@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Icone } from "./Icone.tsx";
 import { noAplicativo } from "../apoio/soltar.ts";
 import { pdfsDe } from "../nucleo/marcaTexto.ts";
 
@@ -11,6 +12,7 @@ export function ZonaPdf({ ocupado, adicionar }: { ocupado: boolean; adicionar: (
   };
   return (
     <div className="zona-pdf" data-sobre={sobre} onDragOver={(e) => { e.preventDefault(); setSobre(true); }} onDragLeave={() => setSobre(false)} onDrop={(e) => { e.preventDefault(); setSobre(false); receber(e.dataTransfer.files); }}>
+      <Icone nome="subir" tamanho={26} />
       <p><strong>Arraste os PDFs das provas para cá</strong></p>
       <input ref={campo} type="file" accept=".pdf" multiple hidden aria-label="Arquivos PDF" onChange={(e) => { receber(e.target.files); e.target.value = ""; }} />
       <button type="button" disabled={ocupado} onClick={() => (noAplicativo() ? adicionar() : campo.current?.click())}>{ocupado ? "Abrindo…" : "Escolher arquivos"}</button>

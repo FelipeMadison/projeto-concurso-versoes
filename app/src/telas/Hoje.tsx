@@ -22,6 +22,12 @@ export function FormRotina({ atual, salvar, cancelar }: { atual: Rotina | null; 
     </form>);
 }
 
+/** O plano em bolhas do cartao-resposta: cada bolha vale alguns minutos, na ordem das atividades. */
+function Bolhas({ l }: { l: Etapa[] }) {
+  const total = l.reduce((n, e) => n + e.minutos, 0), cada = [5, 10, 15, 30].find((x) => total / x <= 30) ?? 60; if (!total) return null; let k = 0;
+  return <div className="bolhas" aria-hidden="true"><div>{l.map((e, i) => <span key={e.id} className={`b${Math.min(i, 2)}`} title={e.titulo}>{Array.from({ length: Math.max(1, Math.round(e.minutos / cada)) }, (_, j) => <i key={j} style={{ "--k": Math.min(k++, 30) } as React.CSSProperties} />)}</span>)}</div><small>1 bolha = {horas(cada)}</small></div>;
+}
+
 export function Hoje({ provas, gerais, gravado, fazer, lista }: { lista: Lista; provas: Lida[]; gerais: Geral[]; gravado: (e: Geral) => void; fazer: (e: Etapa) => void }) {
   const rotina = rotinaDe(gerais), [editar, setEditar] = useState(!rotina && !gerais.length && !provas.length), [erro, setErro] = useState(""), [ocupado, setOcupado] = useState(false);
   const envio = useRef<{ chave: string; id: string } | null>(null);
@@ -36,7 +42,9 @@ export function Hoje({ provas, gerais, gravado, fazer, lista }: { lista: Lista; 
     const i = aFazer.indexOf(e), ant = aFazer[i - 1], seg = aFazer[i + 1], destaque = e === aFazer[0], teoria = e.tipo === "teoria";
     return (
       <li key={e.id} className={destaque ? "destaque" : ""}>
-        <div className="texto"><strong>{e.titulo}</strong><p>{e.tipo !== "adicionar" && `${horas(e.minutos)}. `}{e.motivo}</p></div>
+        <span className="ordem-etapa" aria-hidden="true">{i + 1}</span>
+        <div className="texto"><strong>{e.titulo}</strong><p>{e.motivo}</p></div>
+        {e.tipo !== "adicionar" && <span className="minutos">{e.minutos < 60 ? <><b>{e.minutos}</b> min</> : <b>{horas(e.minutos)}</b>}</span>}
         <button className={destaque ? "principal" : ""} disabled={ocupado} aria-label={e.tipo === "adicionar" ? undefined : `${teoria ? "Já estudei" : "Começar"}: ${e.titulo}`} onClick={() => (teoria ? void feita(e, true) : fazer(e))}>{e.tipo === "adicionar" ? "Adicionar prova em PDF" : teoria ? "Já estudei" : "Começar"}</button>
         {e.tipo !== "adicionar" && <details className="ajustar"><summary>Ajustar</summary><div>
           {!teoria && <button disabled={ocupado} onClick={() => void feita(e, true)}>Marcar como feita</button>}
@@ -54,7 +62,8 @@ export function Hoje({ provas, gerais, gravado, fazer, lista }: { lista: Lista; 
         <div className="tempo"><label>Tempo <select value={p.minutos} disabled={ocupado} onChange={(e) => void tentar(() => gravar("plano", { dia: p.dia, minutos: Number(e.target.value), etapas: [], puladas: p.puladas.map((x) => x.id) }))}>{[...new Set([10, 25, 45, 60, 90, 120, 180, 240, p.minutos])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{horas(m)}</option>)}</select></label><button className="discreto" onClick={() => setEditar(true)}>{rotina ? "Mudar rotina" : "Definir rotina"}</button></div></div>
       {erro && <p role="alert" className="erro">{erro}</p>}
       {!aFazer.length && <div className="cartao"><p>{feitas.length ? "Você terminou o plano de hoje. Se quiser continuar, aumente o tempo." : "Nada no plano de hoje. Você pode trazer de volta o que pulou."}</p></div>}
-      <ol className="etapas">{aFazer.map(cartao)}{feitas.map((e) => <li key={e.id} className="feita"><strong>{e.titulo}</strong><button className="discreto" disabled={ocupado} onClick={() => void feita(e, false)}>Desfazer</button></li>)}</ol>
+      <div className="plano">{aFazer.some((e) => e.tipo !== "adicionar") && <Bolhas l={aFazer.filter((e) => e.tipo !== "adicionar")} />}
+      <ol className="etapas">{aFazer.map(cartao)}{feitas.map((e) => <li key={e.id} className="feita"><strong>{e.titulo}</strong><button className="discreto" disabled={ocupado} onClick={() => void feita(e, false)}>Desfazer</button></li>)}</ol></div>
       {p.puladas.length > 0 && <section className="puladas"><h2>Puladas hoje</h2><ul>{p.puladas.map((e) => <li key={e.id}>{e.titulo} <button className="discreto" disabled={ocupado} onClick={() => void plano([...p.etapas, e], p.puladas.filter((x) => x !== e))}>Trazer de volta</button></li>)}</ul></section>}
     </>);
 }
