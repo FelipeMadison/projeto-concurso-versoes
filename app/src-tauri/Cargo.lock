@@ -2469,7 +2469,7 @@ dependencies = [
 
 [[package]]
 name = "projeto-concurso"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "flate2",
  "getrandom 0.3.4",

@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 1.0.4 (02/01/2027)
+- **Identidade cartão-resposta, com as mesmas cores:** o "C" da marca se fecha em volta da alternativa escolhida, e o losango dá uma volta na resposta certa depois de responder.
+- **Questões:** cartão-resposta ao lado da lista, com o que você marcou em cada questão da página. O gabarito só aparece nele depois de responder. Em janela estreita, vira uma tira de números.
+- **Depois de responder:** primeiro o resultado, depois a explicação, o histórico e as ações.
+- **Cabeçalho:** abas em dois grupos e Ajustes à parte. Ajustes ganhou um índice.
+- **Formas:** botões, busca e filtros mais arredondados. Hoje, Desempenho e Resultado contam em bolhas, sempre com o número ao lado.
+- **Correção:** os botões não saem mais na impressão do caderno de erros.
+- As questões são as mesmas da 1.0.1.
+
 ## 1.0.3 (31/12/2026)
 - **Filtros:** clicar no nome de uma matéria, banca ou ano marca a opção. Antes, a caixa fechava sem marcar, e só o quadradinho funcionava.
 - As questões são as mesmas da 1.0.1.
