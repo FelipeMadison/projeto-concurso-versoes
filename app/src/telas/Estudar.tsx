@@ -3,16 +3,17 @@ import { chaveArtigo, chavesArtigos, citacao, comNota, notaDe, CORES, lerNotas, 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../apoio/api.ts";
 import { Cartoes, SessaoCartoes } from "./Cartoes.tsx";
-import { type Ficha, type Indice, type Lei, type Livro, type MateriaDe, type ResumoLei, type Topico, useMaterial, versaoDe } from "../apoio/material.ts";
+import { type Ficha, type Indice, type Lei, type Livro, type MateriaDe, type ResumoLei, useMaterial, versaoDe } from "../apoio/material.ts";
 import { acharArtigos, estudados } from "../nucleo/escrita.ts";
 import { igual } from "../nucleo/materias.ts";
 import type { Geral } from "../nucleo/tipos.ts";
+import { AVISO_IA, VerAssunto } from "./Assunto.tsx";
 import { exportarLei } from "../apoio/celular.ts";
 import { baixar } from "../apoio/anki.ts";
 import "../estilos/estudar.css";
 
 export const nq = (n: number) => `${n.toLocaleString("pt-BR")} ${n === 1 ? "questão" : "questões"}`;
-export type Lugar = { t: "inicio" } | { t: "ficha"; materia: string; topico?: string } | { t: "lei"; sigla: string; artigo?: number; busca?: string } | { t: "cartoes"; materia?: string; topico?: string };
+export type Lugar = { t: "inicio" } | { t: "ficha"; materia: string } | { t: "assunto"; materia: string; topico: string } | { t: "lei"; sigla: string; artigo?: number; busca?: string } | { t: "cartoes"; materia?: string; topico?: string };
 type Props = { gerais: Geral[]; gravarGeral: (tipo: Geral["tipo"], corpo: unknown) => Promise<void>; resolver: (materia: string, busca?: string) => void; inicio?: string | { lei: string; artigo: string } };
 
 /** Escolha de uma entre poucas vistas da mesma area. */
@@ -35,10 +36,12 @@ export function Volta({ titulo, voltar, para, children }: { titulo: string; volt
 }
 
 export function Estudar({ gerais, gravarGeral, resolver, inicio }: Props) {
-  const { dado: ind, erro, tentar } = useMaterial<Indice>("indice"), [onde, setOnde] = useState<Lugar[]>(inicio ? [{ t: "inicio" }, typeof inicio === "string" ? { t: "ficha", materia: inicio } : { t: "lei", sigla: inicio.lei, busca: inicio.artigo }] : [{ t: "inicio" }]), [vista, setVista] = useState<"materias" | "cartoes" | "leis" | "livros">("materias"), [busca, setBusca] = useState(""), ja = useMemo(() => estudados(gerais), [gerais]);
+  const { dado: ind, erro, tentar } = useMaterial<Indice>("indice"), [onde, setOnde] = useState<Lugar[]>(inicio ? [{ t: "inicio" }, typeof inicio === "string" ? { t: "ficha", materia: inicio } : { t: "lei", sigla: inicio.lei, busca: inicio.artigo }] : [{ t: "inicio" }]), [vista, setVista] = useState<"materias" | "cartoes" | "leis" | "livros">("materias"), [busca, setBusca] = useState(""), ja = useMemo(() => estudados(gerais), [gerais]), visto = useRef(""); // visto: ao voltar de um assunto, a lista para nele
   if (erro) return <Falhou texto={erro} tentar={tentar} />; if (ind === undefined) return <p>Abrindo…</p>; if (!ind) return <><h1>Materiais</h1><Falhou texto="O material de estudo vem com as questões do aplicativo, e elas não abriram." tentar={tentar} /></>;
-  const aqui = onde.at(-1)!, ir = (l: Lugar) => setOnde([...onde, l]), voltar = () => setOnde(onde.slice(0, -1)), antes = onde.at(-2), para = !antes || antes.t === "inicio" ? "Materiais" : antes.t === "ficha" ? antes.materia : antes.t === "cartoes" ? "Cartões" : "Lei";
-  if (aqui.t === "ficha" && ind.materias.some((x) => x.nome === aqui.materia)) return <VerFicha key={aqui.materia} m={ind.materias.find((x) => x.nome === aqui.materia)!} abrir={aqui.topico} leis={ind.leis} feitos={ja.get(aqui.materia) ?? new Set()} marcar={(topico, sim) => gravarGeral("topico", { materia: aqui.materia, topico, sim })} resolver={resolver} voltar={voltar} para={para} lei={(sigla) => ir({ t: "lei", sigla })} cartoes={(topico) => ir({ t: "cartoes", materia: aqui.materia, topico })} />;
+  const aqui = onde.at(-1)!, ir = (l: Lugar) => { visto.current = l.t === "assunto" ? l.topico : ""; setOnde([...onde, l]); }, voltar = () => setOnde(onde.slice(0, -1)), antes = onde.at(-2), para = !antes || antes.t === "inicio" ? "Materiais" : antes.t === "ficha" ? antes.materia : antes.t === "assunto" ? antes.topico : antes.t === "cartoes" ? "Cartões" : "Lei";
+  const marcar = (materia: string, topico: string) => (sim: boolean) => gravarGeral("topico", { materia, topico, sim });
+  if (aqui.t === "ficha" && ind.materias.some((x) => x.nome === aqui.materia)) return <VerFicha key={aqui.materia} m={ind.materias.find((x) => x.nome === aqui.materia)!} visto={visto.current} leis={ind.leis} feitos={ja.get(aqui.materia) ?? new Set()} resolver={resolver} voltar={voltar} para={para} lei={(sigla) => ir({ t: "lei", sigla })} cartoes={() => ir({ t: "cartoes", materia: aqui.materia })} abrir={(topico) => ir({ t: "assunto", materia: aqui.materia, topico })} />;
+  if (aqui.t === "assunto") return <VerAssunto key={`${aqui.materia}|${aqui.topico}`} materia={aqui.materia} topico={aqui.topico} feito={!!ja.get(aqui.materia)?.has(aqui.topico)} marcar={marcar(aqui.materia, aqui.topico)} resolver={(b) => resolver(aqui.materia, b)} cartoes={() => ir({ t: "cartoes", materia: aqui.materia, topico: aqui.topico })} abrir={(topico) => { visto.current = topico; setOnde([...onde.slice(0, -1), { ...aqui, topico }]); }} voltar={voltar} para={para} />;
   if (aqui.t === "cartoes") return <SessaoCartoes key={`${aqui.materia}|${aqui.topico}`} materia={aqui.materia} topico={aqui.topico} gerais={gerais} gravarGeral={gravarGeral} voltar={voltar} para={para} />;
   if (aqui.t === "lei") return <VerLei resolver={resolver} key={aqui.sigla} sigla={aqui.sigla} artigo={aqui.artigo} inicial={aqui.busca} voltar={voltar} para={para} />;
   return (
@@ -55,7 +58,7 @@ function Materias({ l, busca, ja, abrir }: { l: MateriaDe[]; busca: string; ja: 
   const topicos = w.length ? l.flatMap((m) => m.topicos.filter((t) => bate(t)).map((t) => [m.nome, t] as const)).slice(0, 40) : [];
   const achou = areas.map((a) => [a, l.filter((m) => m.area === a && (!w.length || bate(m.nome)))] as const).filter(([, x]) => x.length);
   return <>
-    {topicos.length > 0 && <section className="secao"><h2>Assuntos</h2><ul className="cadernos catalogo">{topicos.map(([m, t]) => <li key={m + t}><button onClick={() => abrir({ t: "ficha", materia: m, topico: t })}><strong>{t}<small>{m}</small></strong></button></li>)}</ul></section>}
+    {topicos.length > 0 && <section className="secao"><h2>Assuntos</h2><ul className="cadernos catalogo">{topicos.map(([m, t]) => <li key={m + t}><button onClick={() => abrir({ t: "assunto", materia: m, topico: t })}><strong>{t}<small>{m}</small></strong></button></li>)}</ul></section>}
     {achou.map(([a, x]) => <section className="secao" key={a}><h2>{a}</h2><ul className="cadernos catalogo em-colunas">{x.map((m) => { const k = m.topicos.filter((t) => ja.get(m.nome)?.has(t)).length; return <li key={m.nome}><button onClick={() => abrir({ t: "ficha", materia: m.nome })}><strong>{m.nome}<small>{[`${m.topicos.length} assuntos`, m.leis.length > 0 && `${m.leis.length} ${m.leis.length === 1 ? "lei" : "leis"}`, k > 0 && (k === m.topicos.length ? "✓ Tudo estudado" : `${k} de ${m.topicos.length} estudados`)].filter(Boolean).join(" · ")}</small></strong>{m.questoes > 0 && <span><b>{m.questoes.toLocaleString("pt-BR")}</b> {m.questoes === 1 ? "questão" : "questões"}</span>}</button></li>; })}</ul></section>)}
     {!achou.length && !topicos.length && <p className="nada">Nada com esse nome. Tente uma palavra só.</p>}
   </>;
@@ -121,44 +124,27 @@ function Livros({ busca }: { busca: string }) {
   </>;
 }
 
-function VerFicha({ m, abrir, leis, feitos, marcar, resolver, voltar, para, lei, cartoes }: { m: MateriaDe; abrir?: string; leis: ResumoLei[]; feitos: Set<string>; marcar: (t: string, sim: boolean) => Promise<void>; resolver: Props["resolver"]; voltar: () => void; para: string; lei: (s: string) => void; cartoes: (topico?: string) => void }) {
-  const { dado: f, erro, tentar } = useMaterial<Ficha>(`ficha:${m.nome}`), { dado: todos } = useMaterial<Livro[]>("materiais"), livros = (todos ?? []).filter((x) => x.materias.includes(m.nome)), [falha, setFalha] = useState(""), minhas = leis.filter((l) => m.leis.includes(l.sigla)), k = m.topicos.filter((t) => feitos.has(t)).length;
+function VerFicha({ m, visto, abrir, leis, feitos, resolver, voltar, para, lei, cartoes }: { m: MateriaDe; visto: string; abrir: (topico: string) => void; leis: ResumoLei[]; feitos: Set<string>; resolver: Props["resolver"]; voltar: () => void; para: string; lei: (s: string) => void; cartoes: () => void }) {
+  const { dado: f, erro, tentar } = useMaterial<Ficha>(`ficha:${m.nome}`), { dado: todos } = useMaterial<Livro[]>("materiais"), livros = (todos ?? []).filter((x) => x.materias.includes(m.nome)), minhas = leis.filter((l) => m.leis.includes(l.sigla)), k = m.topicos.filter((t) => feitos.has(t)).length, maior = Math.max(1, ...(f?.topicos ?? []).map((t) => t.questoes));
+  const lista = useRef<HTMLOListElement>(null); useEffect(() => { const b = f && visto ? [...(lista.current?.querySelectorAll("button") ?? [])].find((x) => x.dataset.topico === visto) : undefined; b?.scrollIntoView({ block: "center" }); b?.focus({ preventScroll: true }); }, [f]);
   return (
     <>
       <Volta titulo={m.nome} voltar={voltar} para={para}>{m.questoes > 0 && <button className="principal" onClick={() => resolver(m.nome)}>Resolver {nq(m.questoes)}</button>}</Volta>
-      {falha && <p role="alert" className="erro">{falha}</p>}{f === undefined && <p>Abrindo…</p>}{f === null && <Falhou texto={erro || "Não encontrei a ficha desta matéria. Pode ter sido uma falha de leitura."} tentar={tentar} />}
+      {f === undefined && <p>Abrindo…</p>}{f === null && <Falhou texto={erro || "Não encontrei a ficha desta matéria. Pode ter sido uma falha de leitura."} tentar={tentar} />}
       {f && <>
-        <section className="cartao"><p>{f.visao}</p><h2>Dicas para estudar</h2><ul className="pontos">{f.dicas.map((d) => <li key={d}>{d}</li>)}</ul>{f.topicos.some((t) => t.cartoes?.length) && <button onClick={() => cartoes()}>Cartões desta matéria</button>}</section>
+        <p className="visao">{f.visao}</p>
+        <details><summary>Dicas para estudar ({f.dicas.length})</summary><ol className="saber">{f.dicas.map((d) => <li key={d}><span>{d}</span></li>)}</ol></details>
+        {f.topicos.some((t) => t.cartoes?.length) && <div className="acoes esquerda"><button onClick={cartoes}>Cartões desta matéria</button></div>}
         {minhas.length > 0 && <section className="secao"><h2>Leis desta matéria</h2><div className="acoes esquerda">{minhas.map((l) => <button key={l.sigla} onClick={() => lei(l.sigla)}>{l.nome}</button>)}</div></section>}
         <section className="secao"><div className="titulo"><h2>Assuntos</h2><p>{k ? `${k} de ${m.topicos.length} estudados` : "Assuntos com mais questões encontradas primeiro"}</p></div>
-          {f.topicos.map((t) => <VerTopico key={t.nome} t={t} aberto={t.nome === abrir} feito={feitos.has(t.nome)} marcar={async (sim) => { setFalha(""); try { await marcar(t.nome, sim); } catch (e) { setFalha(String(e)); } }} resolver={() => resolver(m.nome, t.busca)} cartoes={() => cartoes(t.nome)} />)}
+          <ol className="assuntos-lista" ref={lista}>{f.topicos.map((t, i) => <li key={t.nome}><button data-topico={t.nome} onClick={() => abrir(t.nome)}><i aria-hidden="true">{i + 1}</i><strong>{t.nome}{feitos.has(t.nome) && <span className="estudado">✓ Estudado</span>}</strong><em aria-hidden="true">{t.questoes > 0 && <b style={{ width: `${Math.max(4, 100 * t.questoes / maior)}%` }} />}</em><small>{t.questoes > 0 && nq(t.questoes)}</small></button></li>)}</ol>
         </section>
         {livros.length > 0 && <details className="topico extra"><summary><span>Livros e cursos gratuitos</span><small>{livros.length}</small></summary><div className="miolo"><ul className="livros">{livros.map((x) => <VerLivro key={x.url} x={x} />)}</ul></div></details>}
-        <p className="suave menor">Resumos escritos com ajuda de inteligência artificial. Servem para revisar, não substituem a lei nem o edital. Se algo parecer diferente da norma, vale a norma.</p>
+        <p className="suave menor">{AVISO_IA}</p>
       </>}
     </>);
 }
 
-function VerTopico({ t, aberto, feito, marcar, resolver, cartoes }: { t: Topico; aberto: boolean; feito: boolean; marcar: (sim: boolean) => Promise<void>; resolver: () => void; cartoes: () => void }) {
-  const d = useRef<HTMLDetailsElement>(null); useEffect(() => { if (aberto) d.current?.scrollIntoView({ block: "center" }); }, [aberto]);
-  return (
-    <details className="topico" open={aberto} ref={d}><summary><span>{t.nome}{feito && <em>✓ Estudado</em>}</span>{t.questoes > 0 && <small>{nq(t.questoes)}</small>}</summary>
-      <div className="miolo"><p>{t.resumo}</p>
-        <h3>O que saber</h3><ul className="pontos">{t.pontos.map((p) => <li key={p}>{p}</li>)}</ul>
-        {t.quadro && t.quadro.linhas?.length > 0 && <Quadro q={t.quadro} />}
-        {t.resolvido && <div className="exemplo"><h3>Exemplo resolvido</h3><p>{t.resolvido.problema}</p><details><summary>Ver passos e resultado</summary><div className="solucao"><ol>{t.resolvido.passos?.map((p, i) => <li key={i}>{p}</li>)}</ol><p><strong>Resultado:</strong> {t.resolvido.resultado}</p>{t.resolvido.confira && <p><strong>Confira:</strong> {t.resolvido.confira}</p>}</div></details></div>}
-        {t.erros && t.erros.length > 0 && <details><summary>Erros comuns ({t.erros.length})</summary><ul className="erros">{t.erros.map((e, i) => <li key={i}><p><strong>Errado:</strong> {e.errado}</p><p><strong>Certo:</strong> {e.certo}</p><p className="suave">{e.porque}</p></li>)}</ul></details>}
-        {t.pegadinhas.length > 0 && <><h3>Pegadinhas</h3><ul className="pontos">{t.pegadinhas.map((p) => <li key={p}>{p}</li>)}</ul></>}
-        {t.exemplo && <div className="exemplo"><h3>Teste rápido</h3><p>{t.exemplo.pergunta}</p><details><summary>Ver resposta</summary><p>{t.exemplo.resposta}</p></details></div>}
-        {t.lembrar && <p><strong>Para lembrar:</strong> {t.lembrar}</p>}
-        {t.base.length > 0 && <p className="suave menor">Base: {t.base.join("; ")}.</p>}
-        <div className="acoes esquerda">{t.questoes > 0 && <button className="principal" onClick={resolver}>Resolver questões do assunto</button>}{t.cartoes && t.cartoes.length > 0 && <button onClick={cartoes}>Cartões deste assunto</button>}<label className="linha"><input type="checkbox" checked={feito} onChange={(e) => void marcar(e.target.checked)} /> Já estudei</label></div>
-      </div></details>);
-}
-
-function Quadro({ q }: { q: NonNullable<Topico["quadro"]> }) {
-  return <div className="quadro" role="region" aria-label={q.titulo} tabIndex={0}><table><caption>{q.titulo}</caption><thead><tr>{q.colunas.map((c, i) => <th key={i} scope="col">{c}</th>)}</tr></thead><tbody>{q.linhas.map((l, i) => <tr key={i}>{l.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table></div>;
-}
 const POR_VEZ = 40;
 function VerLei({ sigla, artigo, inicial, voltar, para, resolver }: { sigla: string; artigo?: number; inicial?: string; voltar: () => void; para: string; resolver: Props["resolver"] }) {
   const { dado: l, erro, tentar } = useMaterial<Lei>(`lei:${sigla}`), [busca, setBusca] = useState(inicial ?? ""), [de, setDe] = useState(artigo ?? 0), [marcados, setMarcados] = useState(false), [notas] = useGuardado("lei-notas", lerNotas), [avisoLei, setAvisoLei] = useState(""), todos = useMemo(() => (l ? acharArtigos(l.artigos, busca) : []), [l, busca]), chaves = useMemo(() => (l ? chavesArtigos(l.sigla, l.artigos.map((a) => a[1])) : []), [l]);

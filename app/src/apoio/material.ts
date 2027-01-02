@@ -21,7 +21,8 @@ export type ResumoAnalise = { id: string; guia: string; exame: string; ano: numb
 export type Analise = ResumoAnalise & { fonte: { titulo: string; url: string; pagina: number | null }; tese: string; paragrafos: { funcao: string; faz: string; acerto: string }[]; repertorio: { nome: string; uso: string }[]; coesao: string; acertos: string[]; poderia: string[]; levar: string[]; evitar: string[]; banca: string };
 export type Sintese = { exame: string; guia: string; quantas: number; anos: [number, number]; comuns: { nome: string; como: string; exemplos: { id: string; ano: number }[] }[]; repertorio: string[]; poderia: string[]; cuidado: string[] };
 export type Coringa = { id: string; nome: string; guias: string[]; quando: string; evitar: string; aviso: string; blocos: { nome: string; linhas: string; pergunta: string; apoio: string }[]; exemplos: { tema: string; partes: string[] }[] };
-const lidos = new Map<string, unknown>(); // nao muda enquanto o aplicativo esta aberto
+const lidos = new Map<string, unknown>(); // so muda quando o arquivo de questoes e trocado
+export const esquecerMaterial = () => lidos.clear();
 /** Le e guarda o que nao muda. Os grandes e o que veio vazio (pode ter sido falha de leitura) sao lidos de novo. */
 export async function lerMaterial<T>(chave: string): Promise<T | null> {
   if (lidos.has(chave)) return lidos.get(chave) as T;

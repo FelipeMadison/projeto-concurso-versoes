@@ -25,7 +25,7 @@
 
 ## Instalar
 1. Abra a [versão mais recente](https://github.com/FelipeMadison/projeto-concurso/releases/latest) e baixe `Projeto-Concurso-<versão>.exe`.
-2. *(Opcional)* Para já começar com **27.741 questões abertas** offline (Enade, ENEM/Encceja, Revalida/Residências, OAB e POSCOMP), baixe também o `acervo-aberto.db` na mesma página e selecione em **Ajustes > Versão e acervo**.
+2. *(Opcional)* Para já começar com **27.741 questões abertas** offline (Enade, ENEM/Encceja, Revalida/Residências, OAB e POSCOMP), abra o aplicativo e use **Baixar acervo aberto** na tela de boas-vindas ou em **Ajustes > Versão e acervo**: as questões entram sozinhas no fim. Se preferir o navegador, [baixe o `acervo-aberto.db`](https://github.com/FelipeMadison/projeto-concurso/releases/download/v1.0.2/acervo-aberto.db) e volte ao aplicativo, que encontra o arquivo na pasta Downloads.
 3. O aplicativo procura versão nova uma vez por dia e só atualiza com o seu clique (pode desligar em Ajustes).
 
 ## Acervo aberto e suas provas

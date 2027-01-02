@@ -4,12 +4,12 @@ import { TempoMedio } from "./componentes/TempoMedio.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, tudoGravado, type Protecao } from "./apoio/api.ts";
+import { abrirGravacoes, api, fecharGravacoes, tudoGravado, type Protecao } from "./apoio/api.ts";
 import { Copia, Restaurar } from "./telas/Copia.tsx";
 import { Importar, type Doc } from "./telas/Importar.tsx";
 import { Aparencia, aplicarAparencia, Colecoes, Origem } from "./telas/Ajustes.tsx";
 import { Provas } from "./telas/Provas.tsx";
-import { Questoes } from "./telas/Questoes.tsx";
+import { esquecerRascunhos, Questoes } from "./telas/Questoes.tsx";
 import { esquecerTextos } from "./apoio/textos.ts";
 import { Motivos } from "./telas/Erros.tsx";
 import { Atualizar, AvisoVersao } from "./telas/Atualizar.tsx";
@@ -41,7 +41,9 @@ import { Icone } from "./componentes/Icone.tsx";
 import { Logo } from "./componentes/Logo.tsx";
 import { Cabecalho } from "./componentes/Cabecalho.tsx";
 import { Secoes } from "./componentes/Secoes.tsx";
-import { CarregarAcervo } from "./componentes/Acervo.tsx";
+import { ACERVO_PRONTO, CarregarAcervo } from "./componentes/Acervo.tsx";
+import { esquecerFiguras } from "./componentes/Completa.tsx";
+import { esquecerMaterial } from "./apoio/material.ts";
 import "./estilos/estilo.css";
 import "./estilos/cartao-resposta.css";
 
@@ -49,7 +51,7 @@ type Aba = "questoes" | "materiais" | "redacao" | "hoje" | "ciclo" | "raiox" | "
 /** Duas familias: o que se resolve e o que organiza o estudo. Ajustes fica a parte. */
 const GRUPOS: [string, [Aba, string][]][] = [["Praticar", [["questoes", "Questões"], ["provas", "Provas"], ["materiais", "Materiais"], ["redacao", "Redação"]]], ["Acompanhar", [["hoje", "Plano de hoje"], ["ciclo", "Ciclo"], ["progresso", "Desempenho"], ["raiox", "Raio-X"]]]];
 
-let acervo: ReturnType<typeof api.acervo> | null = null; // nao muda enquanto o aplicativo esta aberto
+let acervo: ReturnType<typeof api.acervo> | null = null; // so muda quando a pessoa troca o arquivo de questoes
 /** Filtros da ultima vez. O texto da busca nao fica guardado. */
 function guardados(): { filtros: Filtros; pagina: number } { try { const x = JSON.parse(localStorage.getItem("lista") ?? "null"); return { filtros: lerFiltros(x?.filtros), pagina: Number.isInteger(x?.pagina) && x.pagina > 0 ? x.pagina : 1 }; } catch { return { filtros: SEM_FILTRO, pagina: 1 }; } }
 
@@ -79,6 +81,23 @@ function Inicio() {
     } catch (e) { acervo = null; if (k === vez.current) setErro(String(e)); }
   };
   useEffect(() => { void carregar(); const v = () => void api.protecao().then(setProtecao, () => {}); v(); const r = setInterval(v, 1_200_000); return () => clearInterval(r); }, []);
+  // arquivo de questoes novo: entra em uso sem fechar o aplicativo. Espera sair da prova, da revisao, da redacao ou da leitura
+  const [pendente, setPendente] = useState(false), [recado, setRecado] = useState(""), parado = !aberto && !tela && !lendo && !novo && aba !== "redacao" && aba !== "materiais" && !!dados;
+  useEffect(() => { const f = () => setPendente(true); addEventListener(ACERVO_PRONTO, f); return () => removeEventListener(ACERVO_PRONTO, f); }, []);
+  useEffect(() => { if (!pendente || !parado) return; let vale = true, de: ReturnType<typeof setTimeout> | undefined;
+    const trocar = async () => {
+      // resposta ainda sendo gravada termina no arquivo de antes; com algo por gravar, tenta de novo daqui a pouco
+      const livre = await fecharGravacoes(); if (!vale) { if (livre) abrirGravacoes(); return; }
+      if (!livre) { de = setTimeout(() => void trocar(), 2000); return; }
+      const tinha = !!dados?.base.acervo; vez.current++; setPendente(false); setDados(null); let r = "";
+      try {
+        const como = await api.ativarAcervo(); acervo = null; esquecerTextos(); esquecerMaterial(); esquecerFiguras(); if (tinha && como === "trocado") esquecerRascunhos();
+        r = como === "trocado" ? "Pronto: o arquivo de questões já está em uso." : como === "adiado" ? "O arquivo de questões novo entra em uso na próxima vez que você abrir o aplicativo." : (await api.acervoEstado()).aviso ?? "O arquivo novo não abriu. O de antes continua em uso.";
+      } catch (e) { r = String(e); } finally { abrirGravacoes(); }
+      await carregar(); setRecado(r);
+    };
+    void trocar(); return () => { vale = false; clearTimeout(de); };
+  }, [pendente, parado]);
   // fora da prova: fechar a janela espera a resposta que esta sendo gravada
   const naProva = useRef(false); naProva.current = !!aberto;
   useEffect(() => { const j = getCurrentWindow().onCloseRequested(async (e) => { if (naProva.current || !(await tudoGravado())) e.preventDefault(); }); return () => { void j.then((f) => f()); }; }, []);
@@ -131,6 +150,7 @@ function Inicio() {
         <AvisoVersao />
         {erro && <p role="alert" className="erro">{erro} {!dados && <button onClick={() => void carregar()}>Tentar de novo</button>}</p>}
         {falhas.length > 0 && <div role="alert" className="aviso-linha forte"><p>Não foi possível abrir: {falhas.join("; ")}. O restante continua disponível. Antes de responder ou mudar ajustes, tente de novo.</p><button onClick={() => { esquecerTextos(); void carregar(); }}>Tentar de novo</button></div>}
+        {recado && <div role="status" className="aviso-linha"><p>{recado}</p><button onClick={() => setRecado("")}>Entendi</button></div>}
         {naoSalvo && <div role="alert" className="aviso-linha forte"><p>{naoSalvo}</p><button onClick={() => setNaoSalvo("")}>Entendi</button></div>}
         {protecao?.recuperada && !ciente && <div role="alert" className="aviso-linha forte"><p>O arquivo dos seus dados estava com problema. O aplicativo voltou para a cópia automática de {new Date(protecao.recuperada + "T12:00").toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}. O que você respondeu depois dela pode faltar. O arquivo antigo foi guardado.</p><button onClick={() => setCiente(true)}>Entendi</button></div>}
         {dados && !dados.base.acervo && !falhas.length && !semBoasVindas && aba === "questoes" && <section className="acolhida" aria-labelledby="acolhida-titulo">
@@ -207,4 +227,6 @@ function Novo({ doc, anterior, cancelar, criado }: { anterior?: Caderno; doc: { 
     </main>
   );
 }
+// texto selecionado sem querer virava "arrastar" no clique seguinte, e o botao nao respondia. Nada aqui se arrasta para fora
+addEventListener("dragstart", (e) => e.preventDefault());
 aplicarAparencia(); createRoot(document.getElementById("raiz")!).render(<Inicio />);

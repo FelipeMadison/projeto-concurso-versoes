@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { abrirGravacoes, api, fecharGravacoes, type AcervoEstado, type Andamento, type Comparacao, type VersaoNova } from "../apoio/api.ts";
+import { acervoPronto } from "../componentes/Acervo.tsx";
 import type { Geral } from "../nucleo/tipos.ts";
 
 const ler = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -43,9 +44,9 @@ export function Atualizar(_: { gerais: Geral[]; gravar: (tipo: "colecoes", corpo
   const instalar = async () => { setOcupado("instalar"); setErro(""); try { if (!(await fecharGravacoes())) throw "Algo ainda não foi gravado. Grave de novo o que falhou ou espere um instante; se continuar, feche e abra o aplicativo antes de atualizar."; await api.instalarVersao(); } catch (e) { abrirGravacoes(); setErro(String(e)); setOcupado(""); } };
   const questoes = (e: AcervoEstado) => `${e.questoes.toLocaleString("pt-BR")} questões${e.versao ? `, versão ${e.versao}` : ""}`;
   const mexer = async (f: () => Promise<void>) => { setOcupado("acervo"); setErroAcervo(""); setRecado(""); setCopia(null); try { await f(); } catch (e) { setErroAcervo(String(e)); } setOcupado(""); await ver(); };
-  const usar = async (aceitar: boolean) => { setMenor(null); const n = await api.usarAcervo(aceitar); setRecado(`Arquivo conferido (${questoes(n)}). Feche e abra o aplicativo para usar.`); };
+  const usar = async (aceitar: boolean) => { setMenor(null); const n = await api.usarAcervo(aceitar); setRecado(`Arquivo conferido (${questoes(n)}).`); acervoPronto(); };
   const escolher = () => mexer(async () => { setMenor(null); const c = await api.escolherAcervo(); if (!c) return; if (c.menor) setMenor(c); else await usar(false); });
-  const voltar = () => mexer(async () => { await api.voltarAcervo(); setRecado("Feche e abra o aplicativo para voltar ao arquivo anterior."); });
+  const voltar = () => mexer(async () => { await api.voltarAcervo(); acervoPronto(); });
   const n = (x: number) => x.toLocaleString("pt-BR");
   return <section className="cartao" aria-labelledby="t-versao"><h2 id="t-versao">Versão e acervo</h2>
     <p>Versão do aplicativo: <strong>{atual || "…"}</strong></p>

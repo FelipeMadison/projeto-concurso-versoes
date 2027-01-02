@@ -28,6 +28,7 @@ function Recorte({ sha, area, nome }: { sha: string; area: Area; nome: string })
   return <div ref={caixa} className="recorte">{erro ? <p className="erro menor">{erro}</p> : <canvas ref={tela} role="img" aria-label={nome} style={{ aspectRatio: `${w} / ${h}` }} />}</div>;
 }
 
+export const esquecerFiguras = () => { for (const u of figuras.values()) URL.revokeObjectURL(u); figuras.clear(); };
 const figuras = new Map<number, string>(); // enderecos das figuras ja lidas; as mais antigas saem
 /** Figura do acervo. Clicar amplia. */
 function Figura({ id, nome }: { id: number; nome: string }) {

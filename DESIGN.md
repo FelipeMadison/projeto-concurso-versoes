@@ -101,3 +101,13 @@ Escolha do usuário entre três direções, depois de três prévias: "Realmente
 
 ## Preservar
 Foco visível, uso só com teclado, contraste AA, nenhuma pista do gabarito antes da hora e nenhum aviso de dívida ou culpa.
+
+## Leitura dos materiais, 02/01/2027
+
+Escolha do usuário sobre a prévia interativa: as duas formas, com botão para alternar. A forma escolhida fica guardada no computador.
+
+- Cada assunto abre em página própria. Página contínua: índice das partes ao lado, e o "C" da marca se desenha no que já passou. Passo a passo: uma parte por vez, com Voltar e Continuar e as setas do teclado.
+- Conteúdo, palavras e ordem são os da ficha. Só a apresentação muda: primeira frase maior, exemplos entre aspas com fundo, termo antes dos dois-pontos em negrito.
+- Resposta só aparece a pedido: quadro que se esconde, exemplo resolvido passo a passo, erro comum antes da correção, teste rápido.
+- O que aparece no lugar de um botão recebe o foco. Sem movimento quando o Windows pede movimento reduzido.
+- Ao voltar, a lista da matéria para no assunto que estava aberto.

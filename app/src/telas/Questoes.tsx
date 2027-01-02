@@ -209,6 +209,8 @@ let parado = 0, saiu: number | null = document.hasFocus() ? null : 0; addEventLi
 /** Relogio que so anda com o aplicativo em uso: o tempo em outro programa nao entra na questao. */
 const relogio = () => (saiu ?? performance.now()) - parado;
 let ultimaResposta = 0; // na lista, o tempo de uma questao vai da resposta anterior ate a dela
+/** O arquivo de questoes mudou: o que estava marcado sem responder podia ser de outra questao. */
+export const esquecerRascunhos = () => { rascunhos.clear(); paraRevisar.clear(); grifos.clear(); };
 const paraRevisar = new Set<string>(), grifos = new Map<string, Set<number>>(); // marcas desta sessao de estudo
 /** Uma questao da lista: escolher, responder e ver o resultado ali mesmo. `aberta`: a que foi errada volta sem mostrar a resposta. */
 function Resolver({ marcas, tabela, vistas, verMaterial, verLei, parecidas, onde, provas, filtrar, escondida, esconder, t, q, prova, ordem, apoioVisto, aberta, favorita, favoritar, mudou, abrirProva }: { marcas: (id: string, viva?: Viva | null) => void; tabela: Tabela; vistas: () => number[]; verMaterial: (materia: string) => void; verLei: Props["verLei"]; parecidas: (k: number) => void; onde: Onde | undefined; provas: Lida[]; filtrar: Filtra; escondida: boolean; esconder: (sim: boolean, motivo: string) => Promise<void>; t: Texto; q: number; prova: Lida; ordem: number; apoioVisto: boolean; aberta: boolean; favorita: boolean; favoritar: (sim: boolean) => Promise<void>; mudou: Props["mudou"]; abrirProva: Props["abrirProva"] }) {

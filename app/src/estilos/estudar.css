@@ -1,10 +1,2 @@
 .falhou { display: grid; gap: 8px; justify-items: start; }
-.solucao { display: grid; gap: 8px; padding-top: 4px; } .solucao ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
-/* quadro comparativo: em janela estreita rola de lado, sem espremer o texto */
-.quadro { overflow-x: auto; min-width: 0; border: 1px solid var(--fina); border-radius: 10px; }
-.quadro table { border-collapse: collapse; width: 100%; font-size: .9375rem; }
-.quadro caption { text-align: left; font-weight: 650; padding: 10px 14px; }
-.quadro th, .quadro td { text-align: left; vertical-align: top; padding: 8px 14px; border-top: 1px solid var(--fina); min-width: 11rem; }
-.quadro th { background: var(--fundo); }
-.erros { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-width: 74ch; } .erros li { background: var(--fundo); border-radius: 10px; padding: 12px 16px; display: grid; gap: 4px; }
 .memoria .frente { font-size: 1.2rem; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; } .memoria .verso { border-top: 1px solid var(--fina); padding-top: 12px; justify-self: stretch; white-space: pre-line; overflow-wrap: anywhere; }

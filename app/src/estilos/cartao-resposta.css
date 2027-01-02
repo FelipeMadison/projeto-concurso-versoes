@@ -16,6 +16,9 @@ button:not(.principal, .discreto, .leve, [aria-pressed=true]):hover:not(:disable
 .principal:not(:disabled) { box-shadow: none; } .discreto { padding-inline: 12px; } button:disabled:not(.principal) { opacity: 1; color: var(--suave); border-color: var(--fina); } .discreto:disabled, .leve:disabled { border-color: transparent !important; opacity: .6 !important; }
 .dado, .endereco { border-radius: 4px; } .figura, .ampliada, .original { border-radius: var(--rc); } .item button, .barra button, .barra input, .ajustar button { padding-inline: 14px; } .limpar-busca, .riscar, .favorita, .fechar, .faixa-materia button { border-radius: 50%; padding: 0; } .limpar-busca { min-width: 38px; } .limpar-caixa, .caixa-acoes button { padding-inline: 12px; }
 summary { border-radius: var(--ri); }
+/* o rotulo do que se aperta nao entra na selecao de texto: com ele selecionado, o clique seguinte virava arrastar */
+button, summary, .escolha, .opcao, .caixa label, .cima { user-select: none; }
+.achado { display: grid; gap: 10px; justify-items: start; padding: 16px 18px; border-radius: var(--rc); background: var(--acao-leve); } .achado p { margin: 0; }
 kbd { border-radius: 6px; }
 
 /* ---------- o que contem ---------- */

@@ -3,7 +3,7 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBe
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::{collections::{BTreeSet, HashMap}, fs, io::Write, path::{Path, PathBuf}, sync::Mutex, time::Duration};
+use std::{collections::{BTreeSet, HashMap}, fs, io::Write, path::{Path, PathBuf}, sync::{Arc, Mutex, RwLock}, time::Duration};
 use windows_sys::Win32::{Foundation::LocalFree, Security::Cryptography::*};
 
 mod acervo;
@@ -269,7 +269,10 @@ fn validar_geral(tipo: &str, c: &Value) -> Res<()> {
     };
     if ok { Ok(()) } else { Err("Registro inválido.".into()) }
 }
-pub struct Biblioteca { pasta: PathBuf, db: Mutex<Connection>, acervo: Option<Acervo>, material: Option<Material>, em_uso: Option<PathBuf>, aviso: Option<String>, troca: Mutex<()>, chave: String, protecao: Mutex<Protecao>, _trava: fs::File }
+/// O acervo aberto, de que arquivo veio e o que avisar. Troca inteiro, com o programa aberto.
+#[derive(Default)]
+struct EmUso { acervo: Option<Arc<Acervo>>, arquivo: Option<PathBuf>, aviso: Option<String> }
+pub struct Biblioteca { pasta: PathBuf, db: Mutex<Connection>, em_uso: RwLock<EmUso>, material: Option<Material>, troca: Mutex<()>, chave: String, protecao: Mutex<Protecao>, _trava: fs::File }
 impl Biblioteca {
     pub fn abrir(pasta: &Path) -> Res<Self> { Self::abrir_com(pasta, None) }
     pub fn abrir_com(pasta: &Path, acervo: Option<Acervo>) -> Res<Self> {
@@ -294,7 +297,7 @@ impl Biblioteca {
             CREATE TABLE IF NOT EXISTS ajuste(nome TEXT PRIMARY KEY, valor TEXT NOT NULL) STRICT;
             PRAGMA user_version=1;").map_err(txt)?;
         let automatica = copia_automatica(pasta, &k, &db);
-        Ok(Self { pasta: pasta.into(), db: Mutex::new(db), acervo, material: None, em_uso: None, aviso: None, troca: Mutex::new(()), chave: k, protecao: Mutex::new(Protecao { recuperada, automatica: automatica.as_ref().ok().cloned().flatten(), falhou: automatica.is_err() }), _trava: trava })
+        Ok(Self { pasta: pasta.into(), db: Mutex::new(db), em_uso: RwLock::new(EmUso { acervo: acervo.map(Arc::new), ..Default::default() }), material: None, troca: Mutex::new(()), chave: k, protecao: Mutex::new(Protecao { recuperada, automatica: automatica.as_ref().ok().cloned().flatten(), falhou: automatica.is_err() }), _trava: trava })
     }
     /// Como estao as copias automaticas e se esta abertura precisou de uma delas.
     pub fn protecao(&self) -> Protecao { self.protecao.lock().map(|p| p.clone()).unwrap_or_default() }
@@ -330,22 +333,24 @@ impl Biblioteca {
         let saiu = db.execute("DELETE FROM documento WHERE sha=?1 AND NOT EXISTS(SELECT 1 FROM caderno WHERE sha=?1)", [sha]).map_err(txt)? > 0;
         if saiu { let _ = fs::remove_file(arq); } Ok(saiu)
     }
-    fn acervo(&self) -> Res<&Acervo> { self.acervo.as_ref().ok_or_else(|| "O acervo de questões não foi encontrado. Em Ajustes, escolha o arquivo de questões; suas respostas continuam guardadas.".into()) }
-    fn do_acervo(&self, caderno: &str) -> Option<&Acervo> { self.acervo.as_ref().filter(|a| a.tem(caderno)) }
-    pub fn acervo_indice(&self) -> Res<Vec<u8>> { match &self.acervo { Some(a) => a.indice(), None => Ok(b"null".to_vec()) } }
+    /// Cada consulta segura o seu: uma troca no meio nao muda o arquivo de quem ja comecou.
+    fn aberto(&self) -> Option<Arc<Acervo>> { self.em_uso.read().unwrap_or_else(|e| e.into_inner()).acervo.clone() }
+    fn acervo(&self) -> Res<Arc<Acervo>> { self.aberto().ok_or_else(|| "O acervo de questões não foi encontrado. Em Ajustes, escolha o arquivo de questões; suas respostas continuam guardadas.".into()) }
+    fn do_acervo(&self, caderno: &str) -> Option<Arc<Acervo>> { self.aberto().filter(|a| a.tem(caderno)) }
+    pub fn acervo_indice(&self) -> Res<Vec<u8>> { match self.aberto() { Some(a) => a.indice(), None => Ok(b"null".to_vec()) } }
     pub fn itens(&self, uid: &str) -> Res<Vec<(i64, i64)>> { self.acervo()?.itens(uid) }
     pub fn imagem(&self, id: i64) -> Res<Vec<u8>> { self.acervo()?.imagem(id) }
     /// Primeiro o material do instalador, depois o do acervo. `null` quando nao existe; falha de leitura e erro.
     pub fn material(&self, chave: &str) -> Res<Vec<u8>> {
         let primeiro = self.material.as_ref().map_or(Ok(None), |m| m.material(chave));
         if let Ok(Some(v)) = &primeiro { return Ok(v.clone().into_bytes()); }
-        if let Some(v) = self.acervo.as_ref().map_or(Ok(None), |a| a.material(chave))? { return Ok(v.into_bytes()); }
+        if let Some(v) = self.aberto().map_or(Ok(None), |a| a.material(chave))? { return Ok(v.into_bytes()); }
         primeiro.map(|_| b"null".to_vec())
     }
     /// A busca vem de um banco so, para os numeros dos artigos baterem com o texto da lei.
     pub fn procurar_lei(&self, busca: &str) -> Res<Vec<Value>> {
         let primeiro = self.material.as_ref().map(|m| m.procurar_lei(busca));
-        match (primeiro, &self.acervo) { (Some(Ok(l)), _) => Ok(l), (_, Some(a)) => a.procurar_lei(busca), (Some(e), None) => e, (None, None) => Ok(vec![]) }
+        match (primeiro, self.aberto()) { (Some(Ok(l)), _) => Ok(l), (_, Some(a)) => a.procurar_lei(busca), (Some(e), None) => e, (None, None) => Ok(vec![]) }
     }
     pub fn textos_de(&self, itens: &[(String, i64)]) -> Res<Vec<Value>> { self.acervo()?.textos_de(itens) }
     /// Cria o caderno de uma prova do acervo. Repetir nao duplica.
@@ -451,7 +456,7 @@ impl Biblioteca {
     fn eventos_com(&self, db: &Connection, caderno: &str) -> Res<Vec<Evento>> {
         let mut v = self.historico(db,Some(caderno))?.remove(caderno).unwrap_or_default();
         // materia do acervo vale enquanto a pessoa nao mudar; nao fica gravada, para poder melhorar em outra versao
-        if !v.iter().any(|e| e.tipo == "materias") { if let Some(a) = &self.acervo {
+        if !v.iter().any(|e| e.tipo == "materias") { if let Some(a) = self.aberto() {
             let f = match Self::montada(db, caderno)? { Some(l) => { let mut m = vec![]; for (i, t) in a.textos_de(&l)?.iter().enumerate() { m.push((i as i64 + 1, t["materia"].as_str().map(String::from))); } acervo::faixas(m) }, None => a.faixas(caderno)? };
             if !f.is_empty() { v.insert(0, Evento { seq: 0, id: fixo(&format!("{caderno} materias")), tipo: "materias".into(), corpo: json!({ "faixas": f }), criado_em: String::new() }); }
         } }
@@ -468,8 +473,8 @@ impl Biblioteca {
     /// Provas do acervo vem resumidas: `{c, ks}`, com o numero de cada questao.
     pub fn indice(&self) -> Res<Vec<Value>> {
         let mut l = vec![]; let ids: Vec<(String, Option<Selecao>)> = { let db = self.db(); let i: Vec<String> = db.prepare("SELECT id FROM caderno").map_err(txt)?.query_map([], |r| r.get(0)).map_err(txt)?.collect::<Result<_, _>>().map_err(txt)?; i.into_iter().map(|i| Self::montada(&db, &i).map(|m| (i, m))).collect::<Res<_>>()? };
-        let mut prontas = BTreeSet::new();
-        if let Some(a) = &self.acervo { for (c, m) in &ids {
+        let mut prontas = BTreeSet::new(); let aberto = self.aberto();
+        if let Some(a) = self.aberto() { for (c, m) in &ids {
             let ks: Vec<(i64, i64)> = match m { Some(m) => { let mut v = vec![]; for (i, (u, n)) in m.iter().enumerate() { if let Some(k) = a.item(u, *n)? { v.push((i as i64 + 1, k)); } } v }, None => a.itens(c)? };
             if !ks.is_empty() { l.push(json!({ "c": c, "ks": ks })); prontas.insert(c.clone()); } } }
         self.cada_questao(None, |c, i| {
@@ -477,7 +482,7 @@ impl Biblioteca {
             let alt = i["alternativas"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")).unwrap_or_default();
             let t = simples(&format!("{} {} {alt}", i["apoio"].as_str().unwrap_or_default(), i["enunciado"].as_str().unwrap_or_default()));
             // com figura, o texto igual nao prova que a questao e a mesma
-            let h = (t.len() >= 20 && i["figura"] != json!(true) && i["figuras"].as_array().is_none_or(Vec::is_empty)).then(|| sha_de(t.as_bytes())[..16].to_string()); let k = h.as_ref().and_then(|h| self.acervo.as_ref()?.por_h(h));
+            let h = (t.len() >= 20 && i["figura"] != json!(true) && i["figuras"].as_array().is_none_or(Vec::is_empty)).then(|| sha_de(t.as_bytes())[..16].to_string()); let k = h.as_ref().and_then(|h| aberto.as_ref()?.por_h(h));
             l.push(json!({ "c": c, "q": i["questao"], "m": i["materia"], "a": i["assunto"], "b": i["banca"], "o": i["orgao"], "p": i["prova"], "ano": i["ano"], "ce": i["ce"], "h": h, "k": k }));
         })?;
         Ok(l)
@@ -546,7 +551,7 @@ impl Biblioteca {
             for a in i["alternativas"].as_array().into_iter().flatten() { t.push_str(a.as_str().unwrap_or_default()); t.push(' '); }
             let t = simples(&t); if p.iter().all(|(x,prefixo)| encontra_termo(&t, x, *prefixo)) { l.push((c.to_string(), i["questao"].as_i64().unwrap_or_default())); }
         })?;
-        Ok((l, match &self.acervo { Some(a) => a.procurar(busca)?, None => vec![] }))
+        Ok((l, match self.aberto() { Some(a) => a.procurar(busca)?, None => vec![] }))
     }
     fn config(tx: &Transaction, caderno: &str) -> Res<Config> {
         let c: String = tx.query_row("SELECT config FROM caderno WHERE id=?", [caderno], |r| r.get(0)).map_err(|_| "Caderno não encontrado.")?;

@@ -57,9 +57,29 @@ impl Biblioteca {
         let mut b = Self::abrir(pasta)?; // a trava vem antes de mexer em qualquer arquivo
         b.material = material.and_then(Material::abrir);
         let (achado, avisos) = b.localizar(recurso, mover);
-        if let Some((a, arq)) = achado { b.acervo = Some(a); b.em_uso = Some(arq); }
-        b.aviso = (!avisos.is_empty()).then(|| avisos.join(" "));
+        b.por_em_uso(achado, avisos);
         Ok(b)
+    }
+    fn arquivo_em_uso(&self) -> Option<PathBuf> { self.em_uso.read().unwrap_or_else(|e| e.into_inner()).arquivo.clone() }
+    fn por_em_uso(&self, achado: Option<(Acervo, PathBuf)>, avisos: Vec<String>) {
+        let (acervo, arquivo) = achado.map_or((None, None), |(a, p)| (Some(Arc::new(a)), Some(p)));
+        *self.em_uso.write().unwrap_or_else(|e| e.into_inner()) = EmUso { acervo, arquivo, aviso: (!avisos.is_empty()).then(|| avisos.join(" ")) };
+    }
+    /// Abre agora a escolha que ficou pendente, sem fechar o programa. "trocado"; "adiado": fica para a proxima abertura;
+    /// "mantido": o escolhido nao abriu e o de antes continua (o motivo fica no estado do acervo).
+    pub fn ativar_acervo(&self) -> Res<&'static str> {
+        let _vez = self.troca.try_lock().map_err(|_| "Já há uma troca de acervo em andamento.")?;
+        let Some(escolhido) = ler_atual(&self.pasta.join("acervo")).filter(|a| a.novo) else { return Ok("trocado") };
+        let antes = std::mem::take(&mut *self.em_uso.write().unwrap_or_else(|e| e.into_inner()));
+        // quem ja estava lendo o arquivo antigo termina primeiro: o Windows nao apaga nem renomeia arquivo aberto
+        for _ in 0..100 { if antes.acervo.as_ref().is_none_or(|a| Arc::strong_count(a) == 1) { break; } std::thread::sleep(Duration::from_millis(50)); }
+        if antes.acervo.as_ref().is_some_and(|a| Arc::strong_count(a) > 1) { *self.em_uso.write().unwrap_or_else(|e| e.into_inner()) = antes; return Ok("adiado"); }
+        let volta = antes.arquivo.clone(); drop(antes);
+        let (achado, avisos) = self.localizar(None, false);
+        // nada abriu: o que estava em uso (o arquivo que veio com o instalador, por exemplo) continua
+        let achado = achado.or_else(|| volta.and_then(|p| Acervo::abrir(&p).ok().map(|a| (a, p))));
+        let trocou = achado.as_ref().is_some_and(|(_, p)| nome_de(p).as_ref() == Some(&escolhido.arquivo));
+        self.por_em_uso(achado, avisos); Ok(if trocou { "trocado" } else { "mantido" })
     }
     /// O instalador completo trouxe um acervo de ordem maior: passa a ser a escolha pendente, se servir.
     fn adotar_do_instalador(&self, dir: &Path, r: &Path, atual: &mut Option<Atual>, avisos: &mut Vec<String>) {
@@ -155,10 +175,10 @@ impl Biblioteca {
         match faltam.first() { None => Ok(()), Some(n) => Err(format!("Este arquivo não serve: {} prova(s) que você já usou não estão nele ou mudaram de número, conteúdo ou gabarito (por exemplo, “{n}”). Nada foi trocado.", faltam.len())) }
     }
     pub fn acervo_estado(&self) -> Res<AcervoEstado> {
-        let mut e = match &self.acervo { Some(a) => { let (versao, questoes) = a.resumo()?; AcervoEstado { tem: true, versao, questoes, bytes: self.em_uso.as_ref().and_then(|p| fs::metadata(p).ok()).map_or(0, |m| m.len()), ..Default::default() } } None => AcervoEstado::default() };
+        let mut e = match self.aberto() { Some(a) => { let (versao, questoes) = a.resumo()?; AcervoEstado { tem: true, versao, questoes, bytes: self.arquivo_em_uso().and_then(|p| fs::metadata(p).ok()).map_or(0, |m| m.len()), ..Default::default() } } None => AcervoEstado::default() };
         let dir = self.pasta.join("acervo");
         e.anterior = ler_atual(&dir).filter(|a| !a.novo).and_then(|a| quantas(&dir.join(a.anterior?)));
-        e.aviso = self.aviso.clone();
+        e.aviso = self.em_uso.read().unwrap_or_else(|e| e.into_inner()).aviso.clone();
         Ok(e)
     }
     /// O que a pessoa ve antes de trocar: quantas questoes tem agora e quantas no arquivo.
@@ -172,9 +192,9 @@ impl Biblioteca {
         let dir = self.pasta.join("acervo");
         let antes = ler_atual(&dir).filter(|a| !a.novo); let recusada = antes.as_ref().map_or(0, |a| a.recusada);
         let nome = antes.and_then(|a| a.anterior).ok_or("Não há arquivo anterior guardado.")?;
-        let v = Acervo::abrir(&dir.join(&nome))?; v.inteiro()?; self.conferir_acervo(&v, self.acervo.as_ref())?;
-        let em_uso = self.em_uso.as_deref().filter(|p| p.parent() == Some(dir.as_path())).and_then(nome_de);
-        let deixada = self.acervo.as_ref().map_or(0, Acervo::ordem);
+        let v = Acervo::abrir(&dir.join(&nome))?; v.inteiro()?; self.conferir_acervo(&v, self.aberto().as_deref())?;
+        let em_uso = self.arquivo_em_uso().as_deref().filter(|p| p.parent() == Some(dir.as_path())).and_then(nome_de);
+        let deixada = self.aberto().map_or(0, |a| a.ordem());
         let recusada = if deixada > v.ordem() { recusada.max(deixada) } else { recusada };
         gravar_atual(&dir, &Atual { arquivo: nome, anterior: em_uso, novo: true, recusada })
     }
@@ -203,7 +223,7 @@ impl Biblioteca {
 
     fn aplicar_pcq(&self, origem: &Path, alvo: Option<&ManifestoAcervo>) -> Res<AcervoEstado> {
         use std::io::{BufReader, BufWriter, Read};
-        let base = self.em_uso.as_ref().ok_or("Escolha o acervo base antes de aplicar o pacote.")?;
+        let base = self.arquivo_em_uso().ok_or("Escolha o acervo base antes de aplicar o pacote.")?;
         let mut arquivo = BufReader::new(fs::File::open(origem).map_err(txt)?);
         let mut cab = [0u8; 76];
         arquivo.read_exact(&mut cab).map_err(txt)?;
@@ -217,7 +237,7 @@ impl Biblioteca {
             }
         }
         self.preparar_acervo(tamanho, false, |tmp| {
-            let mut anterior = BufReader::new(fs::File::open(base).map_err(txt)?);
+            let mut anterior = BufReader::new(fs::File::open(&base).map_err(txt)?);
             let mut destino = BufWriter::new(fs::File::create_new(tmp).map_err(txt)?);
             let mut delta = flate2::bufread::GzDecoder::new(arquivo);
             let (mut antes, mut depois) = (Sha256::new(), Sha256::new());
@@ -261,13 +281,13 @@ impl Biblioteca {
         let nome = novo_nome(); let (tmp, destino) = (dir.join(format!("{nome}.parcial")), dir.join(&nome));
         let r = (|| {
             escrever(&tmp)?;
-            let novo = Acervo::abrir(&tmp)?; novo.utilizavel()?; novo.inteiro()?; self.conferir_acervo(&novo, self.acervo.as_ref())?;
+            let novo = Acervo::abrir(&tmp)?; novo.utilizavel()?; novo.inteiro()?; self.conferir_acervo(&novo, self.aberto().as_deref())?;
             let (estado, ordem) = (resumo(&novo, &tmp)?, novo.ordem()); drop(novo);
             if !aceitar_menor && estado.questoes < agora { return Err("O acervo atualizado tem menos questões.".into()); }
             fs::rename(&tmp, &destino).map_err(txt)?;
             let antes = ler_atual(&dir);
-            let em_uso = self.em_uso.as_deref().filter(|p| p.parent() == Some(dir.as_path())).and_then(nome_de);
-            let deixada = self.acervo.as_ref().map_or(0, Acervo::ordem);
+            let em_uso = self.arquivo_em_uso().as_deref().filter(|p| p.parent() == Some(dir.as_path())).and_then(nome_de);
+            let deixada = self.aberto().map_or(0, |a| a.ordem());
             let recusada = antes.as_ref().map_or(0, |a| a.recusada).max(if ordem < deixada { deixada } else { 0 });
             gravar_atual(&dir, &Atual { arquivo: nome.clone(), anterior: em_uso.clone(), novo: true, recusada })?;
             // uma escolha que ainda nao chegou a ser aberta sai, se nao tinha mais questoes que a de agora
@@ -324,7 +344,7 @@ impl Biblioteca {
         use std::io::Read;
         let _vez = self.troca.try_lock().map_err(|_| "Já há uma troca de acervo em andamento.")?;
         let cliente = reqwest::blocking::Client::builder()
-            .https_only(true).connect_timeout(Duration::from_secs(30)).timeout(Duration::from_secs(3600))
+            .https_only(true).connect_timeout(Duration::from_secs(30)).timeout(Duration::from_secs(300)) // por pedido: o que faltar continua no seguinte
             .build().map_err(|_| "Não foi possível iniciar o download.")?;
         let m = cliente.get(MANIFESTO).timeout(Duration::from_secs(20)).send()
             .and_then(reqwest::blocking::Response::error_for_status).ok()
@@ -339,68 +359,111 @@ impl Biblioteca {
                 || !(1..=16u64 << 30).contains(&item.bytes) {
                 return Err("Arquivo inválido no manifesto.".into());
             }
-            let resposta = cliente.get(&item.url).send().and_then(reqwest::blocking::Response::error_for_status)
-                .map_err(|_| "Não foi possível baixar o acervo. Confira sua conexão e tente novamente.")?;
-            if resposta.content_length().is_some_and(|n| n != item.bytes) {
-                return Err("Tamanho inesperado do acervo.".into());
-            }
-            let mut arquivo = fs::File::create_new(tmp).map_err(txt)?;
-            receber(resposta, &mut arquivo, item.bytes, &item.sha256, &mut progresso)?;
-            arquivo.sync_all().map_err(txt)
+            // o nome vem do conteudo: o pedaco baixado antes serve mesmo depois de fechar o programa
+            let parte = self.parte_de(item);
+            if let Some(p) = parte.parent() { fs::create_dir_all(p).map_err(txt)?; }
+            baixar_retomando(&parte, item, Duration::from_secs(3), |desde| {
+                let mut pedido = cliente.get(&item.url);
+                if desde > 0 { pedido = pedido.header("Range", format!("bytes={desde}-")); }
+                let r = pedido.send().and_then(reqwest::blocking::Response::error_for_status).map_err(|_| SEM_CONEXAO)?;
+                Ok((r.status() == reqwest::StatusCode::PARTIAL_CONTENT, r))
+            }, &mut progresso)?;
+            fs::rename(&parte, tmp).map_err(txt)
         })
     }
 
-    fn atualizar_aberto(&self, m: &ManifestoAcervo, mut baixar: impl FnMut(&Artefato, &Path) -> Res<()>) -> Res<AcervoEstado> {
-        let ordem = self.acervo.as_ref().map_or(0, Acervo::ordem);
+    fn parte_de(&self, item: &Artefato) -> PathBuf { self.pasta.join("acervo").join(format!("{}.parte", &sha_de(item.sha256.as_bytes())[..16])) }
+    fn atualizar_aberto(&self, m: &ManifestoAcervo, baixar: impl FnMut(&Artefato, &Path) -> Res<()>) -> Res<AcervoEstado> {
+        let r = self.atualizar_aberto_com(m, baixar)?;
+        for p in bancos(&self.pasta.join("acervo"), "parte") { let _ = fs::remove_file(p); } // pedaco de outra versao nao serve mais
+        Ok(r)
+    }
+    fn atualizar_aberto_com(&self, m: &ManifestoAcervo, mut baixar: impl FnMut(&Artefato, &Path) -> Res<()>) -> Res<AcervoEstado> {
+        let ordem = self.aberto().map_or(0, |a| a.ordem());
         if let Some(d) = m.deltas.iter().find(|d| ordem > 0 && d.de_ordem == ordem && ordem < m.ordem) {
             let arquivo = self.pasta.join(format!("{}.pcq", uuid::Uuid::new_v4()));
             let resultado = baixar(&d.arquivo, &arquivo).and_then(|_| self.aplicar_pcq(&arquivo, Some(m)));
             let _ = fs::remove_file(arquivo);
             if let Ok(estado) = resultado { return Ok(estado); }
         }
-        self.preparar_acervo(m.banco.bytes, false, |tmp| {
+        let ja = fs::metadata(self.parte_de(&m.banco)).map_or(0, |p| p.len()); // o que ja foi baixado ja ocupa o seu lugar
+        self.preparar_acervo(m.banco.bytes.saturating_sub(ja), false, |tmp| {
             baixar(&m.banco, tmp)?;
             conferir_publicacao(tmp, m)
         })
     }
 }
 
-fn receber(mut origem: impl std::io::Read, mut destino: impl Write, total: u64, sha: &str,
-           mut progresso: impl FnMut(u64, u64)) -> Res<()> {
-    let mut hash = Sha256::new();
-    let mut bloco = vec![0; 256 * 1024];
-    let (mut baixado, mut informado) = (0, 0);
-    progresso(0, total);
+const SEM_CONEXAO: &str = "Não foi possível baixar o acervo. Confira sua conexão e tente novamente: o que já foi baixado fica guardado.";
+/// Baixa em `parte` e continua de onde parou. `pedir(desde)` diz se o servidor aceitou continuar dali.
+/// Desiste depois de cinco tentativas seguidas sem nenhum avanco. So termina com o tamanho e a soma certos.
+fn baixar_retomando<R: std::io::Read>(parte: &Path, item: &Artefato, pausa: Duration,
+        mut pedir: impl FnMut(u64) -> Res<(bool, R)>, mut progresso: impl FnMut(u64, u64)) -> Res<()> {
+    let total = item.bytes; let mut vazias = 0;
+    let mut feito = fs::metadata(parte).map_or(0, |m| m.len());
+    if feito > total { fs::remove_file(parte).map_err(txt)?; feito = 0; }
+    progresso(feito, total);
+    let mut maior = feito; // avanco e passar do ponto mais longe, nao repetir o mesmo trecho
+    while feito < total {
+        let erro = match pedir(feito) {
+            Err(e) => e,
+            Ok((continua, origem)) => {
+                if !continua { feito = 0; }
+                let mut arquivo = fs::OpenOptions::new().create(true).write(true).append(continua).truncate(!continua).open(parte).map_err(txt)?;
+                receber(origem, &mut arquivo, &mut feito, total, &mut progresso)?;
+                arquivo.sync_all().map_err(txt)?; SEM_CONEXAO.into()
+            }
+        };
+        if feito >= total { break; }
+        vazias = if feito > maior { 0 } else { vazias + 1 }; maior = maior.max(feito);
+        if vazias >= 5 { return Err(erro); }
+        std::thread::sleep(pausa);
+    }
+    let mut hash = Sha256::new(); std::io::copy(&mut fs::File::open(parte).map_err(txt)?, &mut hash).map_err(txt)?;
+    if format!("{:x}", hash.finalize()) != item.sha256 {
+        let _ = fs::remove_file(parte);
+        return Err("O arquivo baixado chegou corrompido e foi descartado. Tente novamente.".into());
+    }
+    progresso(total, total); Ok(())
+}
+/// Grava o que chegar. Conexao que cai no meio nao e erro aqui: quem chamou pede o resto.
+fn receber(mut origem: impl std::io::Read, mut destino: impl Write, feito: &mut u64, total: u64, mut progresso: impl FnMut(u64, u64)) -> Res<()> {
+    let mut bloco = vec![0; 256 * 1024]; let mut informado = *feito;
     loop {
-        let n = origem.read(&mut bloco).map_err(|_| "Download interrompido. Tente novamente.")?;
-        if n == 0 { break; }
-        baixado += n as u64;
-        if baixado > total { return Err("O acervo excede o tamanho esperado.".into()); }
-        destino.write_all(&bloco[..n]).map_err(txt)?;
-        hash.update(&bloco[..n]);
-        if baixado < total && baixado - informado >= 1_048_576 {
-            progresso(baixado, total);
-            informado = baixado;
-        }
+        let n = match origem.read(&mut bloco) { Ok(0) | Err(_) => return Ok(()), Ok(n) => n };
+        if *feito + n as u64 > total { return Err("O acervo excede o tamanho esperado.".into()); }
+        destino.write_all(&bloco[..n]).map_err(|e| format!("Não foi possível gravar o acervo: {e}"))?;
+        *feito += n as u64;
+        if *feito < total && *feito - informado >= 1_048_576 { progresso(*feito, total); informado = *feito; }
     }
-    if baixado != total || format!("{:x}", hash.finalize()) != sha {
-        return Err("O download está incompleto ou corrompido. Tente novamente.".into());
-    }
-    progresso(total, total);
-    Ok(())
 }
 
 #[test]
-fn download_exige_tamanho_e_hash_e_informa_progresso() {
-    let mut eventos = vec![];
-    let mut saida = Vec::new();
-    let hash = sha_de(b"abc");
-    receber(&b"abc"[..], &mut saida, 3, &hash, |n,t| eventos.push((n,t))).unwrap();
-    assert_eq!(saida, b"abc");
-    assert_eq!(eventos, [(0,3),(3,3)]);
-    for dados in [&b"ab"[..], b"abcd", b"xyz"] {
-        assert!(receber(dados, Vec::new(), 3, &hash, |_,_| {}).is_err());
-    }
+fn download_continua_de_onde_parou_e_exige_a_soma() {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string()); fs::create_dir(&dir).unwrap();
+    let parte = dir.join("x.parte"); let dados: &[u8] = b"abcdefghij";
+    let item = Artefato { url: String::new(), bytes: 10, sha256: sha_de(dados) };
+    // cai a cada quatro bytes; o servidor continua dali
+    let (mut pedidos, mut eventos) = (vec![], vec![]);
+    baixar_retomando(&parte, &item, Duration::ZERO, |d| { pedidos.push(d); let d = d as usize; Ok((d > 0, &dados[d..(d + 4).min(10)])) }, |n, t| eventos.push((n, t))).unwrap();
+    assert_eq!((fs::read(&parte).unwrap().as_slice(), pedidos), (dados, vec![0, 4, 8])); assert_eq!(eventos, [(0, 10), (10, 10)]);
+    // programa fechado no meio: pede so o resto. Servidor que nao continua recomeca do zero
+    fs::write(&parte, b"abc").unwrap();
+    baixar_retomando(&parte, &item, Duration::ZERO, |d| { assert_eq!(d, 3); Ok((true, &dados[3..])) }, |_, _| {}).unwrap(); assert_eq!(fs::read(&parte).unwrap(), dados);
+    fs::write(&parte, b"abc").unwrap();
+    baixar_retomando(&parte, &item, Duration::ZERO, |_| Ok((false, dados)), |_, _| {}).unwrap(); assert_eq!(fs::read(&parte).unwrap(), dados);
+    // sem internet: desiste, mas guarda o que tem
+    fs::write(&parte, b"abc").unwrap(); let mut n = 0;
+    assert!(baixar_retomando(&parte, &item, Duration::ZERO, |_| -> Res<(bool, &[u8])> { n += 1; Err("caiu".into()) }, |_, _| {}).is_err());
+    assert_eq!((n, fs::read(&parte).unwrap().as_slice()), (5, &b"abc"[..]));
+    // servidor que nunca continua e cai em pontos diferentes: desiste em vez de repetir para sempre
+    let mut n = 0; fs::remove_file(&parte).unwrap();
+    assert!(baixar_retomando(&parte, &item, Duration::ZERO, |_| { n += 1; assert!(n < 50); Ok((false, &dados[..if n % 2 == 1 { 6 } else { 3 }])) }, |_, _| {}).is_err());
+    fs::write(&parte, b"abc").unwrap();
+    // conteudo trocado ou grande demais nao passa
+    assert!(baixar_retomando(&parte, &item, Duration::ZERO, |_| Ok((true, &b"XXXXXXX"[..])), |_, _| {}).is_err()); assert!(!parte.exists());
+    assert!(baixar_retomando(&parte, &item, Duration::ZERO, |_| Ok((false, &b"abcdefghijk"[..])), |_, _| {}).is_err());
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -439,12 +502,20 @@ fn delta_automatico_e_fallback() {
         b.atualizar_aberto(&m, |item, path| {
             chamadas.push_str(&item.url);
             let dados = if item.url == "c" || falha { &cheio } else { &pcq };
-            receber(&dados[..], fs::File::create_new(path).unwrap(), item.bytes, &item.sha256, |_,_| {})
+            if sha_de(dados) != item.sha256 { return Err("corrompido".into()); }
+            fs::write(path, dados).map_err(txt)
         }).unwrap();
         assert_eq!(chamadas, esperado);
         let pasta = dir.join("app/acervo");
         assert_eq!(fs::read(pasta.join(ler_atual(&pasta).unwrap().arquivo)).unwrap(), cheio);
     }
+    // a escolha pendente abre na hora, e o programa segue com ela
+    assert_eq!(b.aberto().unwrap().ordem(), 1); assert_eq!(b.ativar_acervo().unwrap(), "trocado");
+    assert_eq!(b.aberto().unwrap().ordem(), 2); assert!(!ler_atual(&dir.join("app/acervo")).unwrap().novo); assert_eq!(b.ativar_acervo().unwrap(), "trocado");
+    // a escolha que nao abre e recusada, e o arquivo de antes continua
+    let pasta = dir.join("app/acervo"); let certo = ler_atual(&pasta).unwrap(); fs::write(pasta.join("acervo-ruim.db"), b"isto nao e um banco").unwrap();
+    gravar_atual(&pasta, &Atual { arquivo: "acervo-ruim.db".into(), anterior: Some(certo.arquivo), novo: true, recusada: certo.recusada }).unwrap();
+    assert_eq!(b.ativar_acervo().unwrap(), "mantido"); assert_eq!(b.aberto().unwrap().ordem(), 2);
     drop(b);
     fs::remove_dir_all(dir).unwrap();
 }

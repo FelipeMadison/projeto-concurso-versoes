@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 1.0.5 (02/01/2027)
+- **Leitura dos materiais:** cada assunto abre em página própria, com duas formas de ler e um botão para alternar: página contínua, com o índice ao lado, ou passo a passo. A escolha fica guardada. O conteúdo é o mesmo.
+- **Para lembrar de verdade:** dá para esconder o quadro comparativo, resolver o exemplo um passo por vez e pensar no erro antes de ver a correção.
+- **Acervo aberto:** as questões entram em uso assim que o download termina, sem fechar o aplicativo. Se a internet cair, o download continua de onde parou. O arquivo baixado pelo navegador é encontrado na pasta Downloads.
+- **Correção:** texto selecionado sem querer fazia o clique seguinte não abrir o item.
+- As questões são as mesmas da 1.0.1.
+
 ## 1.0.4 (02/01/2027)
 - **Identidade cartão-resposta, com as mesmas cores:** o "C" da marca se fecha em volta da alternativa escolhida, e o losango dá uma volta na resposta certa depois de responder.
 - **Questões:** cartão-resposta ao lado da lista, com o que você marcou em cada questão da página. O gabarito só aparece nele depois de responder. Em janela estreita, vira uma tira de números.

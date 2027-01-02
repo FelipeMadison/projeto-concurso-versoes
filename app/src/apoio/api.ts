@@ -27,6 +27,12 @@ export const api = {
   usarAcervo: (aceitarMenor: boolean) => grava(() => invoke<AcervoEstado>("usar_acervo", { aceitarMenor })),
   /** Baixa o acervo aberto da pagina de versoes e passa a usar. Usa a internet, so no clique. */
   baixarAcervo: () => invoke<AcervoEstado>("baixar_acervo_aberto"),
+  /** Passa a usar agora o arquivo ja conferido. Quem chama fecha as gravacoes antes: resposta no meio da troca se perderia.
+   *  adiado: so na proxima abertura. mantido: o novo nao abriu e o de antes continua. */
+  ativarAcervo: () => invoke<"trocado" | "adiado" | "mantido">("ativar_acervo"),
+  usarAchado: () => grava(() => invoke<AcervoEstado>("usar_achado")),
+  /** Arquivo de questoes que a pessoa baixou pelo navegador. So procura pelo nome, neste computador. */
+  acharAcervo: () => invoke<{ nome: string; questoes: number } | null>("achar_acervo"),
   voltarAcervo: () => grava(() => invoke<void>("voltar_acervo")),
   /** Unica chamada que usa a internet. */
   procurarVersao: () => invoke<VersaoNova | null>("procurar_versao"),

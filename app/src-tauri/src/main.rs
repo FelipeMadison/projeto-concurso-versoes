@@ -176,6 +176,27 @@ fn aplicar_pacote_acervo(app: AppHandle, b: State<Biblioteca>, origem: Option<Pa
     }
     b.aplicar_pacote_acervo(&caminho)
 }
+/// Passa a usar agora o arquivo que acabou de ser conferido.
+#[tauri::command(async)] fn ativar_acervo(b: State<Biblioteca>) -> Res<&'static str> { b.ativar_acervo() }
+/// Arquivo de questoes que a pessoa ja baixou pelo navegador: so olha os nomes publicados, em Downloads e ao lado do programa.
+fn procurar_acervo(app: &AppHandle, b: &Biblioteca) -> Option<(PathBuf, Achado)> {
+    #[allow(unused_mut)] let mut pastas: Vec<PathBuf> = [app.path().download_dir().ok(), std::env::current_exe().ok().and_then(|p| p.parent().map(Into::into))].into_iter().flatten().collect();
+    #[cfg(debug_assertions)] if let Ok(p) = std::env::var("CONCURSO_DOWNLOADS_TESTE") { pastas = vec![p.into()]; }
+    for p in pastas { for nome in ["acervo-completo.db", "acervo-aberto.db"] {
+        let arq = p.join(nome); if !arq.is_file() { continue; }
+        if let Ok(c) = b.comparar_acervo(&arq) { if c.arquivo.questoes > c.agora { return Some((arq, Achado { nome: nome.into(), questoes: c.arquivo.questoes })); } }
+    } }
+    None
+}
+#[tauri::command(async)] fn achar_acervo(app: AppHandle, b: State<Biblioteca>) -> Option<Achado> { procurar_acervo(&app, &b).map(|x| x.1) }
+/// Separado de `usar_acervo`: a busca sozinha nunca troca o que a pessoa escolheu na janela.
+#[tauri::command(async)]
+fn usar_achado(app: AppHandle, b: State<Biblioteca>) -> Res<AcervoEstado> {
+    let (p, _) = procurar_acervo(&app, &b).ok_or("O arquivo não está mais na pasta.")?;
+    b.trocar_acervo(&p, false, |feito, total| { let _ = app.emit("acervo_progresso", Andamento { feito, total }); })
+}
+#[derive(serde::Serialize)]
+struct Achado { nome: String, questoes: i64 }
 #[tauri::command(async)] fn voltar_acervo(b: State<Biblioteca>) -> Res<()> { b.voltar_acervo() }
 struct AcervoEscolhido(Mutex<Option<PathBuf>>);
 
@@ -249,7 +270,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![iniciar_troca_celular, parar_troca_celular, ler_arquivos_pdf, renomear_caderno, arquivar_caderno, acervo_raio_x, lei_incidencia, acervo_ineditas_topico, importar, importar_caminhos, acervo_indice, adotar, itens, montar, textos_de, comentario, imagem, material, procurar_lei, descartar, todos_eventos, guardar, indice, textos, procurar, ler_pdf, listar, criar, eventos, registrar, concluir, posicao, registrar_geral, gerais, protecao, ultima_copia, copiar, escolher_copia, restaurar, acervo_estado, baixar_acervo_aberto, escolher_acervo, usar_acervo, aplicar_pacote_acervo, voltar_acervo, procurar_versao, baixar_versao, instalar_versao])
+        .invoke_handler(tauri::generate_handler![iniciar_troca_celular, parar_troca_celular, ler_arquivos_pdf, renomear_caderno, arquivar_caderno, acervo_raio_x, lei_incidencia, acervo_ineditas_topico, importar, importar_caminhos, acervo_indice, adotar, itens, montar, textos_de, comentario, imagem, material, procurar_lei, descartar, todos_eventos, guardar, indice, textos, procurar, ler_pdf, listar, criar, eventos, registrar, concluir, posicao, registrar_geral, gerais, protecao, ultima_copia, copiar, escolher_copia, restaurar, acervo_estado, baixar_acervo_aberto, escolher_acervo, usar_acervo, aplicar_pacote_acervo, ativar_acervo, achar_acervo, usar_achado, voltar_acervo, procurar_versao, baixar_versao, instalar_versao])
         .run(tauri::generate_context!()).expect("falha ao iniciar");
 }
 
